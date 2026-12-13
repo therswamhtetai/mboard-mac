@@ -1,153 +1,23 @@
 # Changelog
 
-## 0.4.1 (build 27, release candidate · December 11, 2026)
+## v0.1.0 — MBoard for macOS (Initial macOS-Exclusive Release)
 
-- Reopening the keyboard releases the previous key layout to reduce memory use. Switching apps no longer lets the previous app disable translation or dictation in the new field.
-- Tap **Translate** beside Copy on a saved MSpeech Lite note or in its expanded reader. Reuse the keyboard’s English model, choose other supported languages on iOS 18 or later and copy the translation separately. Translations stay with the note on your device.
-- Translate up to 2,000 written units from the toolbar or with an updated MSpeech shortcut. Both preserve line breaks and blank lines. Place the cursor at the end without selecting text.
-- Copy a preview without editing the draft, or use Add Below to keep both versions. Replace requires a fully visible original. Add Below warns when the editor cannot confirm the insertion.
-- Pause and resume the English model download. MBoard verifies the files before making the model available offline.
-- Open **MBoard → Translation** or **Help & Info** for a Burmese guide to toolbar translation. The separate Back Tap guide covers the MSpeech shortcut.
-- Tap **Translate** beside the microphone to review and replace Burmese text directly in the keyboard. Download the offline English model in **MBoard → Translation**, or open updated MSpeech once to reuse an existing download.
-- On iOS 18 or later, choose another language in the preview and confirm any required Apple language downloads. The keyboard remembers the last language that produced a translation.
+Forked from [`eimg/mboard`](https://github.com/eimg/mboard) by Ei Maung (`@eimg`) and re-architected exclusively as a native macOS voice dictation app.
 
-## 0.4.0 (build 25, withdrawn · December 10, 2026)
-
-- Use **Translate with MBoard** from standalone MSpeech 0.4.0 to translate selected Burmese text or a verified short field. Review the result in the keyboard, replace the original, then use Undo if needed. The shortcut follows your MSpeech language preference.
-- Browse MSpeech Lite notes in cards that scroll behind the floating microphone. Tap **Expand** to read a long note and copy its full text.
-- Record Burmese voice notes offline on the MSpeech tab, browse saved transcripts by date, and copy, share or delete notes. The recorder uses the keyboard’s bundled quantized Freococo model.
-- Open Themes or hide the keyboard with one tap on the idle toolbar. Suggestions, calculations and speech use the center when needed. The logo menu still offers both actions.
-- The MBoard logo follows the toolbar background in the keyboard and theme preview, including when a light theme is used in Dark Mode.
-- The MBoard tab comes first, followed by MSpeech. Find Help & Info below Themes on the MBoard tab or in the MSpeech Lite menu. The MBoard gear opens preferences.
-- Open About MSpeech in the MSpeech Lite menu to find the full app. Standalone MSpeech provides optional models and the **Dictate with MBoard** shortcut. See Help & Info for Back Tap setup.
-- Keep Undo between continuous Back Tap phrases and after stopping during silence. A new draft replaces Undo. MSpeech Lite checks for active companion sessions and shortcut reservations before opening the microphone.
-- Deleting the latest voice note no longer causes VoiceOver to read the preceding transcript aloud.
-- Holding Space now moves the cursor only when you drag left or right. Dragging up or down no longer makes the cursor jump between lines.
-
-## 0.3.0 (build 23, released on the App Store)
-
-- After dictation inserts, tap the blue **Undo** action in the suggestion area to remove the latest phrase. It works with built-in and MSpeech dictation, including with Word Suggestions off. Typing, moving the cursor or starting another phrase dismisses it. Undo appears only when the host confirms the inserted text and unchanged cursor.
-- Dictate Burmese directly from MBoard's keyboard. The feature starts disabled; choose to enable it in the MBoard app and grant Microphone permission and Full Access to use it. You can leave it off and type normally. Recording starts only when you tap the microphone icon and stops automatically, closing the microphone after the end of your speech. Capture and recognition work fully offline with the embedded model. No audio recording is saved or uploaded. Typing and caret changes preserve a completed phrase’s text for explicit insertion for two minutes, including after hiding and reopening the keyboard. Selected text is protected.
-- Declare the containing app’s compiled preference-migration UserDefaults access in its privacy manifest. Shared app/keyboard preferences continue to use local files.
-- Source builds now document preparation of the required dictation assets. The minimal runtime supports both ARM64 and x86_64 simulators, including Release builds.
-- Swipe left or right on Space to switch English and Burmese without inserting text, including in emoji search. Holding Space before dragging still moves the cursor.
-- The setup screen puts built-in dictation first and offers MSpeech separately for continuous dictation. Setup and recording errors appear as quiet messages above the typing keys. Support and Credits identifies the embedded model, conversion and runtime. The Back Tap guide is available in MSpeech’s App Information.
-
-## 0.2.2 (build 22, released on the App Store)
-
-- Turn on **ခလုတ်နှိပ်သံ** in Keyboard Preferences for a system click when typing in English or Burmese. It starts off. The Burmese setup guide shows where to enable Full Access and keyboard sound on iPhone or iPad.
-- Hold Space and drag up or down to move between lines separated by Return. The cursor keeps its column where possible and stops at the end of a shorter line.
-- In **Keyboard Preferences → မြန်မာကီးစာလုံးအရွယ်အစား**, choose **သေးမည်** for smaller Burmese-script key labels on the Burmese keyboard or **ကြီးမည်** for the default size. The choice applies the next time the keyboard opens.
-- With a compatible version of MSpeech, **Dictate with MBoard** checks that the typing keyboard was open in a field where you could insert text when you triggered the shortcut. If the check fails, the microphone stays off. On iPhones running iOS 18 or later, the new Burmese Back Tap guide in MBoard shows how to set up the shortcut.
-- The full keyboard stays available while you dictate. The larger toolbar microphone changes to a waveform showing recent audio levels. Tap the waveform to finish the current phrase. If a new phrase starts before you lift your finger, it keeps recording. On supported iPhones with **Every Keypress** enabled, starting, stopping and explicitly inserting a phrase each give one tick. Automatic insertion is silent.
-
-## 0.2.1 (build 21, released on the App Store)
-
-- With a compatible version of MSpeech, use **Dictate with MBoard** to dictate one phrase. Pause or trigger the shortcut again to finish. The words appear at the original cursor even after MSpeech releases the microphone. If you moved the cursor, reopened the keyboard or started the shortcut in the emoji picker, tap **စာထည့်ရန်** to insert the phrase where you choose.
-
-## 0.2.0 (build 20, released on the App Store)
-
-- Start a session in a compatible MSpeech build and tap MBoard’s microphone to dictate Burmese offline. The microphone replaces the toolbar’s Hide Keyboard button and shows setup instructions before a session starts. Hide Keyboard is available in the MBoard logo menu. The suggestion strip previews speech as you talk. The mic becomes a waveform while listening. Pause or tap it to finish. If the caret moves, tap the pending result to insert it. This optional feature requires Full Access.
-- Double Tap for Alternates can now be enabled for Burmese only.
-- Photo themes keep only the visible crop in the keyboard and load it off the typing thread.
-- With **Word Suggestions** on, tap Space after an English word to see likely next words, or tap suggestions in sequence. Burmese offers continuations for a few familiar phrases after Space. Both work offline.
-- Type a calculation such as `၁၂+၇=` in a regular text field. Tap `၁၉` to replace the expression, tap `၁၂+၇=၁၉` to complete it, or press Space to keep what you typed. Long previews fit the suggestion bar and insert the full answer when tapped.
-- Borderless color and photo themes now keep only a lightly shaded Space key. Choose Auto, Light or Dark for the other key labels and icons. The System theme uses a continuous background across the toolbar and keys.
-- Burmese word suggestions include reviewed dictionary spelling corrections and removals. Keyboard startup, dictionary lookups and emoji catalog loading do less repeated work.
-
-## 0.1.5 (build 18, released on the App Store)
-
-- Choose a color or photo background in **Themes**. Drag a photo to position it behind the keys. Choose light or dark keys, or turn **Show keycaps** off for borderless typing. Saved themes appear in the keyboard’s logo menu. **Use Theme Behind Toolbar** extends the background behind suggestions and toolbar controls when enabled.
-- Choose System, Light, Dark, Jade, Rosewood, Dusk or Harbor in **Themes** on the app’s main screen or from the keyboard’s MBoard menu.
-- Emoji stay in their familiar places across sessions. Recently Used shows the latest emoji on the left. Its eight slots stay steady while you tap the row and show the updated order when you return. Tap a category icon to jump through the catalog. Tap Delete in the grid to remove one character, or hold it to keep deleting.
-- Optional Burmese vowel correction chooses ာ or ါ as you type. It starts off, including when updating from 0.1.4. Turn it on in Keyboard Preferences. You can still choose either vowel after ပ္ပ and ဏ္ဍ.
-- Turn off **English Keyboard** in the logo menu for Burmese typing with a wider Space key. Emoji search keeps its language switch and remembers your choice the next time you search.
-- Tap a quoted English word to remember its exact spelling and capitalization for future suggestions. When there are no other suggestions, the word appears in quotes in the center. Keeping an iOS text replacement shortcut still skips that expansion for the current occurrence.
-- With **Every Keypress** and Full Access enabled on a supported iPhone, accepting a suggestion gives the same light tick as a typing key.
-
-## 0.1.4 (build 17, released on the App Store)
-
-- Type ံ and ု in either order after a Burmese consonant. Both orders now give ကုံ after က and ပုံ after ပ, including in ဓာတ်ပုံ.
-- Tap the same spot in the emoji grid to insert the same emoji repeatedly. Your choices still update Recents, and the new order appears when you reopen the picker or return from search.
-- Turn on **Double Tap for Alternates** in the app’s Keyboard Preferences to choose a key’s default alternate with two quick taps. Double-tap က for ဥ or e for é, including in emoji search. The first tap appears immediately. The setting starts off, and holding a key still opens its alternates.
-- Use the gear in the MBoard app to change Auto-Capitalization, Key Alternatives, Number Row, Keyboard Height, Haptic Feedback or Long-Press Delay. Open the keyboard once after upgrading to see your earlier choices in the app. These settings work with Full Access off. Haptic output still needs Full Access on a supported iPhone.
-- Switching back to MBoard with the globe restores the chosen height and number row as soon as the keyboard appears.
-- The keyboard’s logo menu now contains Word Suggestions, Auto Text Replacement and Clear Learned Words. Character hold menus highlight the selected alternate in blue in both light and dark mode.
-- The practice app puts setup instructions first. **Typing Tips** explains stacking, cursor movement and double-Space punctuation in Burmese, with examples. **Support** shows the email address offline and links to GitHub Issues.
-
-## 0.1.3 (build 16)
-
-- The practice screen's setup guide now measures all wrapped Burmese, English and emoji text, preserving the end of the language-switch instruction and supporting larger text sizes.
-
-- Keyboard settings, typing tips and the keyboard privacy policy now use a centered column on wide iPad windows, matching the practice screen’s 760-point width limit.
-
-- Choose **Default** or **Taller** under **Keyboard Height** in the keyboard menu. The saved choice applies to both languages. Taller adds up to 20% more vertical room to typing keys while preserving letter sizes, with extra height limited in short windows and disabled in compact landscape. Default preserves the existing sizing.
-
-- Backspace deletes the trailing space immediately when a web field refuses the caret check needed to undo an automatic text replacement.
-
-- Accepting a text replacement that already ends in whitespace no longer adds another space before the next English letter.
-
-- Saved replacement spelling is preserved when the next Space or punctuation would otherwise capitalize a final lowercase `i`.
-
-- Burmese key labels are larger: 24 points on phones and up to 31 points on spacious iPads. English labels keep their existing size. Narrow keys fit the full Burmese glyph, including wide Shift characters, without clipping.
-
-- The practice text area adds more space between lines for tall Burmese letters and stacked marks.
-
-- Choose **Short** (default), **Normal** or **Long** under **Long-Press Delay** in the keyboard menu. A brief hold shows the default alternate; keep holding for the full list and slide to choose. The setting also adjusts the emoji shortcut, Space cursor dragging, Delete repeat start and emoji variations. Normal preserves the original initial hold timings; Delete’s repeat rate stays unchanged.
-
-- Enable **Auto Text Replacement** to expand a complete, unambiguous iOS shortcut on Space in either language, independently of Word Suggestions. It starts off. Immediate Backspace restores a verifiable expansion to its original shortcut, with the next Space keeping it literal. Quoted spellings and accepted suggestions are respected, and double-Space uses the expanded text. Punctuation and Return do not trigger expansion.
-
-- Use existing iOS Text Replacement shortcuts through the suggestion bar in either language. Complete shortcut matches appear before dictionary suggestions; tap to insert the saved expansion or choose the quoted shortcut to keep it. With automatic expansion off, Space preserves your typing. Replacements work offline without Full Access, follow Word Suggestions and sensitive-field restrictions, and do not train learned-word history.
-
-- Type `= % < > [ ] { } \ |` directly on the first symbols page in both languages. Both the English language-switch and symbol-to-letters keys read **abc**. **÷×** opens the remaining symbols, including `≤ ≥ ≠ ± … —`, with `= % [ ]` still available alongside them. **?123** and **?၁၂၃** open numbers and symbols from letters and return to the first symbols page from the second.
-
-- With **Number Row** enabled, Burmese Shift shows symbols on the digit row and default hold alternatives on the top character row. Typing returns to base letters and Myanmar digits. With Number Row off, the familiar Shift layout is preserved.
-
-- Tall Burmese Shift characters and compounds now fit within short landscape keys while preserving a shared natural baseline.
-
-## 0.1.2 (build 14)
-
-- Enable **Key Alternatives** to display each key’s default hold result in a small corner hint. The optional setting starts off, works in both languages and preserves existing tap and hold behavior.
-
-- Key letters and text commands no longer gain underlines when iOS Button Shapes is enabled. Rounded keycaps and VoiceOver support are preserved.
-
-- Hold Burmese `။` and release for English period `.`. Slide left for comma `,`, then `?`, `!`, `:` or `;`. Tapping still enters `။`, and holding `၊` still opens emoji.
-
-- Burmese typing, including words that start with ေ, now stays free of the composition underline in ordinary iOS fields and Safari. Fields that expose too little text to safely reorder a syllable can still underline it temporarily.
-- Burmese vowel edits preserve the previous spelling at a web field’s character limit. Whole-letter conversions such as စ + ျ → ဈ also work when a field shows the keyboard only one character at a time.
-- Dragging Space in Safari moves the cursor one visible character per step, including across Burmese syllables.
-- On supported iPhones, feel one light tap when MBoard accepts a key. **Every Keypress** is selected by default. Choose **Alternates Only** or **Off** in the logo menu under **Haptic Feedback**. Haptics require the optional iOS **Allow Full Access** setting. The keyboard stays offline and typing works with access off.
-- The practice guide separates keyboard setup, optional haptics and language switching. Burmese character labels are larger on the keys.
-- English shows field-specific punctuation for email, URLs and social text. Numeric fields open on symbols, and the decimal key uses your locale’s separator. Action keys show the app’s requested label and respect automatic disabling in empty fields.
-- Numbers-and-punctuation fields skip personal suggestions and learning in both languages.
-- Returning from emoji search immediately shows newly selected emoji in recents. Clearing or forgetting learned words takes effect across keyboard instances. Returning to a previously used keyboard also picks up the saved Word Suggestions setting.
-- Taps between adjacent keys now register on the nearest key.
-- Burmese syllables that start with ေ compose in Safari search boxes and multiline web fields. Both vowel orders for ကို preserve the Unicode spelling. Confirming a repeated syllable in a field with limited surrounding text preserves the number of syllables typed.
-- The Search key submits the current query and closes the keyboard so you can see the results.
-- Hold English letters for accents such as `ñ`, `ç` and `ü`. Holding E gives é in either Number Row setting.
-- Switch English and Burmese with the blue key beside Space. Tap the comma for punctuation. Hold to preview the smiley, then lift to open emoji.
-- Enable **Number Row** in the MBoard menu for one-tap digits in both languages. Tap for Myanmar digits in Burmese or ASCII digits in English. Hold a Burmese number-row key for the corresponding ASCII digit. Letter holds are reserved for character alternatives.
-
-## 0.1.1 (build 12)
-
-- Choose when English capitals appear in mixed Burmese text. The Auto-Capitalization panel shows examples and saves each choice as you tap. The blue `abc` or `ကခ` key switches languages.
-- The keyboard now follows the system appearance. The logo and hide button have more clearance from the rounded top corners. Tap the logo for typing settings and Typing Tips. Tips follow the active language: Burmese explains hold-and-release alternatives and stacking with ္; English explains cursor dragging and double-Space punctuation. Back and Hide Keyboard stay above the scrolling tips. The typing toolbar also includes Hide Keyboard.
-- Emoji search returns to typing when you tap the app’s input, including its existing cursor position, or change its selection. The search bar replaces the typing toolbar. Its left arrow returns to the emoji list, and Done resumes typing.
-- The full emoji list now puts saved recents and 144 everyday emoji first. Updated Unicode data and English/Burmese keywords make common searches such as “happy”, “thanks”, “love” and “lol” useful, with newer emoji shown on supported iOS versions.
-- Choose the quoted spelling to keep exactly what you typed. English capitalization respects manual Shift, and immediate Backspace lets you retry an automatic capital in lowercase.
-- Starting an English word after Burmese, or a Burmese word after English, now adds a space automatically.
-- Hold a Burmese key and slide to type a stacked consonant, such as က္က on က or န္ဒ on န. Lifting in place selects the familiar Gboard shortcut.
-- English suggestions now put the top choice in the center and offer spelling corrections while typing or editing a word. Tap to correct a typo, add a missing space or restore an apostrophe, such as `Im` → `I'm`. Pressing Space keeps your spelling.
-- English learns frequently typed words and uses the preceding word to rank matches locally. Sensitive fields skip suggestions and learning. Forget individual words or clear the history in keyboard settings.
-- After accepting an English suggestion, keep typing to start the next word or tap punctuation to attach it directly.
-- Hold Space and drag to move the caret. Double-tap English Shift for Caps Lock.
-
-## 0.1 (build 11)
-
-The first public release (build 11) includes offline English and Burmese typing and a practice app for iPhone and iPad running iOS or iPadOS 16 or later. [Download MBoard](https://apps.apple.com/app/id6839504034)
-
-- Switch languages in the keyboard. Type Burmese Unicode using the Gboard-style layout, familiar vowel ordering and long-press alternates.
-- Complete words using the on-device English dictionary and a bundled Burmese word list. Selected suggestions can move up in future matches.
-- Use automatic English capitalization, including English words in Burmese sentences, or turn it off in keyboard settings.
-- Browse emoji in one grid, search in either language and hold an emoji for skin-tone choices.
-- Choose System, Light or Dark appearance. Core typing works with Full Access off.
+### Major Changes
+- **macOS-Exclusive Architecture:** Removed all iOS/iPadOS keyboard targets, views, dictionaries, and App Store packaging files; built a native macOS 15+ SwiftUI + AppKit app (`MBoardApp`) backed by a Swift 6 `MBoardCore` package and managed Python worker (`Worker/asr_worker.py`).
+- **Notion-Monochrome Brand & UI Redesign:**
+  - Updated MBoard's original double-arch `m` logo to an adaptive Light/Dark Notion black-and-white Icon Composer icon (`AppIcon.icon`) and matching monochrome SVG/PNG assets (`assets/`).
+  - Built a dedicated desktop sidebar window (**Home**, **Models**, **Enhancement**, **Shortcuts & Audio**, **Permissions**) and a native translucent Liquid Glass menu bar popover.
+  - Added an optional subtle bottom idle home indicator bar and an enlarged monochrome 9-bar waveform HUD whose live preview clears immediately on stop.
+  - Replaced system beeps with custom 48 kHz mono creamy droplet start/stop audio cues (`cue_start.wav`, `cue_stop.wav`) with automatic Bluetooth HFP/SCO start-cue suppression.
+- **Self-Service Model Downloads & 4 Swappable Engines:**
+  - Lightweight ~2.9 MB `.dmg` distribution without bundled weights.
+  - In-app download, progress tracking, cancellation, SHA-256 verification, warm-up, and removal for **Nara SAR (~429 MB, default)**, **MBoard Original / `freococo` (~78 MB smallest starter)**, and **Raj-0.6B MLX (~970 MB)**, plus zero-download **OpenRouter Cloud STT**.
+- **Transcript Enhancement & Custom Instructions:**
+  - Independent toggles for **OpenRouter enhancement** and **Local rule cleanup fallback**.
+  - Keychain-stored OpenRouter API key (`com.mboard.mac`), custom model selection, **Cleanup / Paragraphs / Custom** instruction presets, editable prompt instructions, and custom vocabulary glossary.
+- **Global Shortcuts, `Esc` Cancel & Guided Setup:**
+  - Customizable global hotkeys (`⌥ Space` default, Toggle or Push-to-Talk, optional solo modifier triggers) and dynamic global `Esc` cancellation while recording.
+  - Focus-safe auto-paste with clipboard preservation, password-field guard, and terminal multiline Copy-only protection.
+  - 4-step **Guided Setup** onboarding (**Check Mac → Allow Access → Choose Starter Model → Live Scratchpad Test**) plus improved System Settings Privacy deep-links and Accessibility troubleshooting.

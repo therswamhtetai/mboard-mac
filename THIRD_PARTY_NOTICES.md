@@ -1,22 +1,32 @@
-# Third-party notices
+# Third-Party Notices
 
-MBoard’s original code is distributed under the [MIT license](LICENSE). The following materials have separate terms.
+MBoard for macOS is original and adapted code distributed under the [MIT License](LICENSE). It builds on the upstream project and integrates third-party speech models and runtimes under their respective licenses.
 
-| Material | Source and use | Included notice |
+## Upstream Project
+
+| Material | Source & Attribution | License |
 | --- | --- | --- |
-| Burmese speech model and vocabulary | [Freococo](https://huggingface.co/freococo/myanmar_asr), with [ONNX export by thura2](https://huggingface.co/thura2/freococo-myanmar-asr-onnx). MBoard modifies the graph for the keyboard and MSpeech Lite using 4-bit matrix weights and FP16 convolution weights, and serializes it as ORT. | [Apache License 2.0](Dictation/Model-LICENSE.txt) and [attribution](Dictation/Attribution.txt) |
-| Offline Burmese-to-English translation | [MyanmarTranslator 210M Pro](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro/tree/a54829110fb5e663fadd427c13270fde8636060c) by Freococo. Optional original BF16 weights and tokenizer. Native decoder and target menu adapted from MSpeech. | [Apache License 2.0](Dictation/Model-LICENSE.txt) and [MSpeech MIT license](Dictation/MSpeech-LICENSE.txt) |
-| Translation tokenizer | [SentencePiece v0.2.1](https://github.com/google/sentencepiece/tree/v0.2.1) by Google, statically linked without command-line tools. | [License and dependency notices](Translation/SentencePiece-LICENSE.txt) |
-| Speech inference runtime | A minimal static build of [ONNX Runtime 1.24.2](https://github.com/microsoft/onnxruntime/tree/v1.24.2) by Microsoft. | [MIT License](Dictation/Runtime-LICENSE.txt) and [notices](Dictation/Runtime-Notices.txt) |
-| Speech integration | Speech logo, recorder, history, recognition and audio conversion adapted from [MSpeech](https://github.com/eimg/mspeech). | [MIT License](Dictation/MSpeech-LICENSE.txt) |
-| English next-word suggestions | MBoard derives its frequency table from 41,515 sentences in the November 28, 2026 English CC0 export. [Tatoeba English downloads](https://downloads.tatoeba.org/exports/per_language/eng/) | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
-| Burmese dictionary | MBoard indexes entries from the [ICU 78.1 Burmese word-break dictionary](https://github.com/unicode-org/icu/blob/release-78.1/icu4c/source/data/brkitr/dictionaries/burmesedict.txt) for prefix completion. The dictionary credits the Myanmar Karen Word Lists project. | [Unicode and Myanmar Karen Word Lists notices](Core/Resources/BurmeseWords-LICENSE.txt) |
-| Emoji catalog and search terms | The keyboard’s emoji table uses [Unicode Emoji 17.0](https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt) and CLDR 48 [annotations](https://github.com/unicode-org/cldr/tree/release-48/common/annotations) and [derived annotations](https://github.com/unicode-org/cldr/tree/release-48/common/annotationsDerived) for English and Burmese search. iOS renders the glyphs; MBoard bundles no vendor emoji artwork. | [Unicode license and CLDR notice](Keyboard/Resources/Unicode-LICENSE.txt) |
+| **MBoard (`eimg/mboard`)** | Created by **Ei Maung ([@eimg](https://github.com/eimg))**. Original iPhone/iPad offline Burmese & English keyboard, brand identity (`m` double-arch mark), and Freococo ONNX integration design. | [MIT License](LICENSE) |
+| **MSpeech (`eimg/mspeech`)** | Created by **Ei Maung ([@eimg](https://github.com/eimg))**. Inspiration for Burmese speech dictation integration and history/audio workflow. | MIT License |
 
-The speech model and runtime are generated build assets excluded from Git. The keyboard bundles them with the vocabulary and dictation attribution/license files. See [Build from source](CONTRIBUTING.md#build-from-source) for the pinned preparation scripts; installed users do not download a model when enabling dictation.
+## Optional In-App Speech Models
 
-MBoard's [reviewed corrections](Dictionary/corrections.tsv) include 13 entries where visarga (U+1038) preceded asat (U+103A). To reuse the [word list](Core/Resources/BurmeseWords.txt), distribute its [license and attribution notices](Core/Resources/BurmeseWords-LICENSE.txt) with it. See the [maintenance instructions](CONTRIBUTING.md#maintain-the-burmese-word-list) to contribute words or rebuild the list.
+Model weights are **not** bundled inside `MBoard.app` or the `.dmg` release. When downloaded by the user in-app, `Scripts/setup-asr-runtime.sh` verifies pinned HuggingFace commits, SHA-256 digests, and upstream license/notice files directly into `~/Library/Application Support/MBoard/models/`:
 
-Regenerate the emoji table with `python3 Scripts/generate_emoji.py --cache /tmp/mboard-emoji-sources`. The generator pins source versions and SHA-256 checksums, retains fully qualified sequences and merges English/Burmese annotations without variation selectors in lookup keys. Add `--offline` to use an already downloaded, verified cache. The curated ordering and supplemental search aliases are MBoard’s original data under its MIT license.
+| Model | Source & Revision | Upstream Notices |
+| --- | --- | --- |
+| **Nara SAR** | [`YeeNyunn/nara-sar`](https://huggingface.co/YeeNyunn/nara-sar) (`d3c838894d9be4f4e8195a7abccaf00ebeb407ef`) — Mixed Burmese + English INT8 ONNX acoustic model + bilingual 6-gram LM. | `LICENSE`, `NOTICE`, `ATTRIBUTION.md`, `THIRD_PARTY.md`, `BRANDING.md`, `LICENSES/fairseq2-MIT.txt`, `LICENSES/Meta-omniASR-LICENSE.txt` (downloaded with the model) |
+| **Raj-0.6B (MLX)** | [`aungzaythant/Raj-0.6B`](https://huggingface.co/aungzaythant/Raj-0.6B) (`92b89bafb8b48fe47857665ca834390b7303c7d8`) — Mixed Burmese + English MLX 8-bit Qwen3-ASR. | `LICENSE`, `NOTICE`, `UPSTREAM-LICENSE.txt` (downloaded with the model) |
+| **MBoard Original (`freococo`)** | [`freococo/myanmar_asr`](https://huggingface.co/freococo/myanmar_asr) via ONNX export [`thura2/freococo-myanmar-asr-onnx`](https://huggingface.co/thura2/freococo-myanmar-asr-onnx) (`e5041e673745d9fcd62872710820c22d8ccb9307`) and bundled `Worker/freococo_vocab.json`. | Apache License 2.0 |
 
-The Android Gboard screenshots under `references/` document observed layouts and interactions. They are development references, are excluded from MBoard’s MIT license, and are not bundled in the app. Gboard is a trademark of Google.
+## Inference & Runtime Dependencies
+
+When setting up local on-device models, `Scripts/setup-asr-runtime.sh` creates a hash-verified Python 3.12 environment pinned in [`Scripts/asr-requirements.lock`](Scripts/asr-requirements.lock) via [`uv`](https://docs.astral.sh/uv/):
+
+- **ONNX Runtime** (Microsoft) — MIT License
+- **MLX & `mlx-qwen3-asr`** (Apple & contributors) — MIT / Apache-2.0 Licenses
+- **NumPy, SentencePiece, HuggingFace Hub, KenLM / Python bindings** — subject to their respective open-source licenses pinned in `Scripts/asr-requirements.lock`
+
+## Optional Cloud Services
+
+- **OpenRouter API (`openrouter.ai`)** — Used only when the user opts into OpenRouter Cloud STT or OpenRouter transcript enhancement with their own API key.

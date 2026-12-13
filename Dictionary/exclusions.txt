@@ -1,4 +1,0 @@
-# Reviewed entries to omit from the bundled ICU word list, one per line.
-လားခြင်းလောင်း
-လားပုပ်
-လားပုပ်ထား

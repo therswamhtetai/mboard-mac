@@ -1,1 +1,0 @@
-# Reviewed Burmese words missing from the ICU base, one per line.

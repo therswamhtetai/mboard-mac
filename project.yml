@@ -1,0 +1,67 @@
+name: MBoard
+options:
+  bundleIdPrefix: com.mboard
+  deploymentTarget:
+    macOS: "15.0"
+  xcodeVersion: "16.0"
+
+packages:
+  MBoardCore:
+    path: Package
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  MBoard:
+    type: application
+    platform: macOS
+    sources:
+      - path: MBoardApp
+        excludes:
+          - Info.plist
+          - MBoard.entitlements
+      - path: Worker/asr_worker.py
+        buildPhase: resources
+      - path: Worker/freococo_vocab.json
+        buildPhase: resources
+      - path: Scripts/setup-asr-runtime.sh
+        buildPhase: resources
+      - path: Scripts/asr-requirements.lock
+        buildPhase: resources
+      - path: MBoardApp/Resources/Sounds/cue_start.wav
+        buildPhase: resources
+      - path: MBoardApp/Resources/Sounds/cue_stop.wav
+        buildPhase: resources
+    dependencies:
+      - package: MBoardCore
+        product: MBoardCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mboard.mac
+        PRODUCT_NAME: MBoard
+        INFOPLIST_FILE: MBoardApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MBoardApp/MBoard.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: NO
+        COMBINE_HIDPI_IMAGES: YES
+
+  MBoardAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MBoardAppTests
+    dependencies:
+      - target: MBoard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mboard.mac.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MBoard.app/Contents/MacOS/MBoard"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
