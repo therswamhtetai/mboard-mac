@@ -1,11 +1,18 @@
 import Foundation
 import MBoardCore
 
+public enum DownloadTarget: Equatable, Sendable {
+    case builtInSpeech(SpeechEngineKind)
+    case builtInTranslator
+    case customHuggingFace(id: String, name: String)
+    case runtimeRepair
+}
+
 @MainActor
 public final class RuntimeSetupRunner: ObservableObject {
     @Published public private(set) var isRunning = false
     @Published public private(set) var isCancelling = false
-    @Published public private(set) var activeEngine: SpeechEngineKind?
+    @Published public private(set) var activeTarget: DownloadTarget?
     @Published public private(set) var progress: Double = 0
     @Published public private(set) var phaseLabel: String = ""
     @Published public private(set) var statusText: String = ""
@@ -14,9 +21,17 @@ public final class RuntimeSetupRunner: ObservableObject {
     @Published public private(set) var lastError: String?
     @Published public private(set) var uvAvailable: Bool = false
 
+    public var activeEngine: SpeechEngineKind? {
+        if case .builtInSpeech(let kind) = activeTarget {
+            return kind
+        }
+        return nil
+    }
+
     private var process: Process?
     private var outputBuffer = ""
     private var wasCancelled = false
+    private var completionHandler: (@MainActor (Bool) -> Void)?
 
     public init() {
         refreshEnvironment()
@@ -38,30 +53,113 @@ public final class RuntimeSetupRunner: ObservableObject {
         if !forceRuntimeReinstall {
             flags.append("--fast-runtime-check")
         }
-        runSetup(flags: flags, targetEngine: kind)
+        runSetup(
+            flags: flags,
+            target: .builtInSpeech(kind),
+            initialStatus: "Preparing \(kind.displayName)…",
+            completionMessage: "\(kind.displayName) installed and verified."
+        )
+    }
+
+    public func downloadTranslator(forceRuntimeReinstall: Bool = false) {
+        var flags = ["--only-translator"]
+        if !forceRuntimeReinstall {
+            flags.append("--fast-runtime-check")
+        }
+        runSetup(
+            flags: flags,
+            target: .builtInTranslator,
+            initialStatus: "Preparing MyanmarTranslator-210M-Pro…",
+            completionMessage: "MyanmarTranslator-210M-Pro installed and verified."
+        )
+    }
+
+    public func downloadCustomHuggingFaceModel(
+        id: String,
+        name: String,
+        repoID: String,
+        revision: String,
+        format: CustomModelFormat,
+        subdir: String? = nil,
+        forceRuntimeReinstall: Bool = false,
+        onFinish: (@MainActor @Sendable (Result<URL, Error>) -> Void)? = nil
+    ) {
+        guard format.isLocal else { return }
+        let destURL = MBoardPaths.customModelDirectory(id: id)
+        var flags = [
+            "--custom-hf-repo", repoID,
+            "--custom-hf-revision", revision,
+            "--custom-hf-dest", destURL.path,
+            "--custom-hf-format", format.rawValue,
+        ]
+        if let subdir, !subdir.isEmpty {
+            flags.append(contentsOf: ["--custom-hf-subdir", subdir])
+        }
+        if !forceRuntimeReinstall {
+            flags.append("--fast-runtime-check")
+        }
+
+        runSetup(
+            flags: flags,
+            target: .customHuggingFace(id: id, name: name),
+            initialStatus: "Preparing \(name)…",
+            completionMessage: "\(name) downloaded and ready.",
+            onComplete: { [weak self] success in
+                guard let onFinish else { return }
+                if success {
+                    onFinish(.success(destURL))
+                } else {
+                    let message = self?.lastError ?? "Download did not complete."
+                    onFinish(.failure(NSError(domain: "MBoardSetup", code: 1, userInfo: [NSLocalizedDescriptionKey: message])))
+                }
+            }
+        )
     }
 
     public func repairRuntime() {
-        runSetup(flags: ["--runtime-only"], targetEngine: nil)
+        runSetup(
+            flags: ["--runtime-only"],
+            target: .runtimeRepair,
+            initialStatus: "Preparing local runtime…",
+            completionMessage: "Setup complete."
+        )
     }
 
-    public func runSetup(flags: [String] = [], targetEngine: SpeechEngineKind? = nil) {
+    public func runSetup(
+        flags: [String] = [],
+        targetEngine: SpeechEngineKind? = nil
+    ) {
+        let target: DownloadTarget = targetEngine.map { .builtInSpeech($0) } ?? .runtimeRepair
+        let initial = targetEngine.map { "Preparing \($0.displayName)…" } ?? "Preparing local runtime…"
+        let completed = targetEngine.map { "\($0.displayName) installed and verified." } ?? "Setup complete."
+        runSetup(flags: flags, target: target, initialStatus: initial, completionMessage: completed)
+    }
+
+    private func runSetup(
+        flags: [String],
+        target: DownloadTarget,
+        initialStatus: String,
+        completionMessage: String,
+        onComplete: (@MainActor (Bool) -> Void)? = nil
+    ) {
         guard !isRunning else { return }
         refreshEnvironment()
         guard let scriptURL = locateSetupScript() else {
             lastError = "Could not locate Scripts/setup-asr-runtime.sh."
             logLines = [lastError!]
             lastExitCode = 1
+            onComplete?(false)
             return
         }
 
         isRunning = true
         isCancelling = false
         wasCancelled = false
-        activeEngine = targetEngine
+        activeTarget = target
+        completionHandler = onComplete
         progress = 0.03
         phaseLabel = "Preparing runtime"
-        statusText = targetEngine.map { "Preparing \($0.displayName)…" } ?? "Preparing local runtime…"
+        statusText = initialStatus
         lastExitCode = nil
         lastError = nil
         outputBuffer = ""
@@ -105,14 +203,15 @@ public final class RuntimeSetupRunner: ObservableObject {
                 self.isCancelling = false
                 self.lastExitCode = finished.terminationStatus
                 self.process = nil
+                let succeeded = !self.wasCancelled && finished.terminationStatus == 0
                 if self.wasCancelled {
                     self.phaseLabel = "Cancelled"
                     self.statusText = "Download cancelled."
                     self.lastError = nil
-                } else if finished.terminationStatus == 0 {
+                } else if succeeded {
                     self.progress = 1.0
                     self.phaseLabel = "Ready"
-                    self.statusText = targetEngine.map { "\($0.displayName) installed and verified." } ?? "Setup complete."
+                    self.statusText = completionMessage
                     self.lastError = nil
                 } else {
                     let tail = self.logLines.last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
@@ -120,8 +219,11 @@ public final class RuntimeSetupRunner: ObservableObject {
                     self.phaseLabel = "Failed"
                     self.statusText = "Download failed."
                 }
-                self.activeEngine = nil
+                self.activeTarget = nil
                 self.refreshEnvironment()
+                let handler = self.completionHandler
+                self.completionHandler = nil
+                handler?(succeeded)
             }
         }
 
@@ -131,11 +233,14 @@ public final class RuntimeSetupRunner: ObservableObject {
         } catch {
             isRunning = false
             isCancelling = false
-            activeEngine = nil
+            activeTarget = nil
             phaseLabel = "Failed"
             lastExitCode = 1
             lastError = "Failed to start setup: \(error.localizedDescription)"
             logLines.append(lastError!)
+            let handler = completionHandler
+            completionHandler = nil
+            handler?(false)
         }
     }
 
@@ -152,6 +257,34 @@ public final class RuntimeSetupRunner: ObservableObject {
     public func deleteModel(_ kind: SpeechEngineKind) async throws {
         guard kind.isLocal, let dir = MBoardPaths.modelDirectory(for: kind) else { return }
         _ = await LocalASRWorkerClient.shared.unload(engine: kind.workerEngineName)
+        try removeDirectoryAndTempArtifacts(dir)
+    }
+
+    public func deleteTranslator() async throws {
+        _ = await LocalASRWorkerClient.shared.unload(engine: "myanmar_translator")
+        try removeDirectoryAndTempArtifacts(MBoardPaths.translatorModelDirectory)
+    }
+
+    public func removeCustomModel(_ entry: CustomModelEntry, deleteManagedFiles: Bool) async throws {
+        if let engineName = entry.format.workerEngineName {
+            _ = await LocalASRWorkerClient.shared.unload(engine: engineName)
+        }
+        guard entry.isManagedByApp,
+              deleteManagedFiles,
+              let localPath = entry.localPath,
+              !localPath.isEmpty
+        else { return }
+
+        let targetURL = URL(fileURLWithPath: localPath, isDirectory: true).standardizedFileURL
+        let allowedRoot = MBoardPaths.customModelsDirectory.standardizedFileURL.path
+        let prefix = allowedRoot.hasSuffix("/") ? allowedRoot : allowedRoot + "/"
+        guard targetURL.path.hasPrefix(prefix) else {
+            return
+        }
+        try removeDirectoryAndTempArtifacts(targetURL)
+    }
+
+    private func removeDirectoryAndTempArtifacts(_ dir: URL) throws {
         let fm = FileManager.default
         let staging = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + ".staging", isDirectory: true)
         let backup = dir.deletingLastPathComponent().appendingPathComponent(dir.lastPathComponent + ".old", isDirectory: true)

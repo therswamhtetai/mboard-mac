@@ -9,6 +9,7 @@ struct MenuBarView: View {
     let openSection: (AppSection) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var translatorInstalled = false
 
     private var inkPrimary: Color {
         colorScheme == .dark ? Color.white.opacity(0.94) : Color(red: 0.08, green: 0.08, blue: 0.08)
@@ -73,6 +74,10 @@ struct MenuBarView: View {
         .symbolRenderingMode(.monochrome)
         .padding(14)
         .frame(width: 304)
+        .task {
+            let t = TranslationEngineFactory.makeTranslator(settings: coordinator.settings)
+            translatorInstalled = await t.readiness().ready
+        }
         // Intentionally omit opaque fill so MenuBarExtra(.window) shows macOS native translucent Liquid Glass squircle chrome.
     }
 
@@ -132,13 +137,13 @@ struct MenuBarView: View {
                 .buttonStyle(.plain)
                 .help("Cancel dictation (Esc)")
 
-            case .transcribing, .enhancing:
+            case .transcribing, .enhancing, .translating:
                 HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.small)
                         .scaleEffect(0.75)
                         .colorScheme(colorScheme)
-                    Text(coordinator.phase == .transcribing ? "Transcribing…" : "Enhancing…")
+                    Text(coordinator.phase == .transcribing ? "Transcribing…" : (coordinator.phase == .enhancing ? "Enhancing…" : "Translating…"))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(inkSecondary)
                 }
@@ -204,18 +209,38 @@ struct MenuBarView: View {
                 Menu {
                     ForEach(SpeechEngineKind.allCases) { kind in
                         Button {
+                            coordinator.settings.activeCustomSpeechModelID = nil
                             coordinator.settings.speechEngine = kind
                         } label: {
-                            if coordinator.settings.speechEngine == kind {
+                            if coordinator.settings.activeCustomSpeechModelID == nil && coordinator.settings.speechEngine == kind {
                                 Label(kind.displayName, systemImage: "checkmark")
                             } else {
                                 Text(kind.displayName)
                             }
                         }
                     }
+                    let customSpeech = coordinator.settings.customModels.filter { $0.role == .speech }
+                    if !customSpeech.isEmpty {
+                        Divider()
+                        ForEach(customSpeech) { custom in
+                            Button {
+                                coordinator.settings.activeCustomSpeechModelID = custom.id
+                                if custom.format == .openRouterCloud, case .openRouter(let slug) = custom.source {
+                                    coordinator.settings.openRouterSTTModel = slug
+                                    coordinator.settings.speechEngine = .openRouterSTT
+                                }
+                            } label: {
+                                if coordinator.settings.activeCustomSpeechModelID == custom.id {
+                                    Label(custom.name, systemImage: "checkmark")
+                                } else {
+                                    Text(custom.name)
+                                }
+                            }
+                        }
+                    }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(coordinator.settings.speechEngine.displayName)
+                        Text(coordinator.settings.activeSpeechDisplayName)
                             .font(.system(size: 12, weight: .medium))
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -239,6 +264,65 @@ struct MenuBarView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .frame(width: 190)
+            }
+
+            if translatorInstalled {
+                HStack {
+                    Text("Translate")
+                        .font(.system(size: 12))
+                        .foregroundStyle(inkSecondary)
+                    Spacer()
+                    Menu {
+                        Button {
+                            coordinator.settings.offlineTranslationEnabled = false
+                        } label: {
+                            if !coordinator.settings.offlineTranslationEnabled {
+                                Label("Off", systemImage: "checkmark")
+                            } else {
+                                Text("Off")
+                            }
+                        }
+                        Divider()
+                        ForEach(TranslationDirection.allCases) { dir in
+                            Button {
+                                coordinator.settings.translationDirection = dir
+                                coordinator.settings.offlineTranslationEnabled = true
+                            } label: {
+                                if coordinator.settings.offlineTranslationEnabled && coordinator.settings.translationDirection == dir {
+                                    Label(dir.displayName, systemImage: "checkmark")
+                                } else {
+                                    Text(dir.displayName)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(coordinator.settings.offlineTranslationEnabled
+                                 ? coordinator.settings.translationDirection.shortLabel
+                                 : "Off")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(inkSecondary)
+                        }
+                        .foregroundStyle(inkPrimary)
+                        .padding(.horizontal, 10)
+                        .frame(width: 190, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(glassChipFill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(glassChipBorder, lineWidth: 1)
+                        )
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .frame(width: 190)
+                }
             }
 
             if let err = hotKeyManager.chordRegistrationError {
@@ -283,13 +367,15 @@ struct MenuBarView: View {
     private var statusSummary: String {
         switch coordinator.phase {
         case .idle:
-            return coordinator.settings.speechEngine.displayName
+            return coordinator.settings.activeSpeechDisplayName
         case .recording:
             return "Listening… \(DictationPillView.formatElapsed(coordinator.elapsedSeconds))"
         case .transcribing:
             return "Transcribing…"
         case .enhancing:
             return "Enhancing…"
+        case .translating:
+            return "Translating…"
         case .result(let outcome):
             return outcome.hudLabel
         case .noSpeech:
@@ -302,6 +388,7 @@ struct MenuBarView: View {
 
 struct MBoardLogoBadge: View {
     @Environment(\.colorScheme) private var colorScheme
+    @State private var translatorInstalled = false
     var size: CGFloat = 28
 
     var body: some View {

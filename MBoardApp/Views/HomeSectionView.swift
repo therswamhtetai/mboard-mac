@@ -2,6 +2,11 @@ import AppKit
 import MBoardCore
 import SwiftUI
 
+private struct QuickTranslatePayload: Identifiable {
+    let id = UUID()
+    let initialText: String
+}
+
 struct HomeSectionView: View {
     @ObservedObject var coordinator: DictationCoordinator
     @ObservedObject var permissions: PermissionsService
@@ -11,6 +16,8 @@ struct HomeSectionView: View {
     @State private var selectedRecordID: UUID?
     @State private var copiedRecordID: UUID?
     @State private var showingClearConfirmation = false
+    @State private var translatorReady = false
+    @State private var quickTranslatePayload: QuickTranslatePayload?
 
     private var filteredRecords: [DictationRecord] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -50,6 +57,15 @@ struct HomeSectionView: View {
             .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .task {
+            await refreshTranslatorState()
+        }
+        .onChange(of: coordinator.settings.activeCustomTranslationModelID) { _, _ in
+            Task { await refreshTranslatorState() }
+        }
+        .sheet(item: $quickTranslatePayload) { payload in
+            QuickTranslateSheetView(coordinator: coordinator, initialText: payload.initialText)
+        }
         .confirmationDialog(
             "Clear all dictation history?",
             isPresented: $showingClearConfirmation,
@@ -71,7 +87,17 @@ struct HomeSectionView: View {
                 subtitle: "Mixed Burmese and English voice dictation on your Mac."
             )
             Spacer()
-            dictationControlButtons
+            HStack(spacing: 8) {
+                if translatorReady {
+                    Button {
+                        quickTranslatePayload = QuickTranslatePayload(initialText: "")
+                    } label: {
+                        Label("Translate", systemImage: "globe")
+                    }
+                    .buttonStyle(NotionSecondaryButtonStyle())
+                }
+                dictationControlButtons
+            }
         }
     }
 
@@ -92,10 +118,10 @@ struct HomeSectionView: View {
                 }
                 .buttonStyle(NotionPrimaryButtonStyle())
             }
-        case .transcribing, .enhancing:
+        case .transcribing, .enhancing, .translating:
             HStack(spacing: 8) {
                 NotionStatusBadge(
-                    text: coordinator.phase == .transcribing ? "Transcribing…" : "Enhancing…",
+                    text: coordinator.phase == .transcribing ? "Transcribing…" : (coordinator.phase == .enhancing ? "Enhancing…" : "Translating…"),
                     style: .subtle
                 )
                 Button("Cancel") {
@@ -148,14 +174,15 @@ struct HomeSectionView: View {
 
     private var quickDictationCard: some View {
         NotionCard(subtle: true, padding: 14) {
-            HStack(spacing: 20) {
+            HStack(spacing: 18) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Speech Engine")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(MBoardTheme.secondaryInk)
-                    Text(coordinator.settings.speechEngine.displayName)
+                    Text(coordinator.settings.activeSpeechDisplayName)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(MBoardTheme.primaryInk)
+                        .lineLimit(1)
                 }
 
                 Divider().frame(height: 28)
@@ -169,6 +196,21 @@ struct HomeSectionView: View {
                          : (coordinator.settings.localRuleFallbackEnabled ? "Local cleanup" : "Off"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(MBoardTheme.primaryInk)
+                        .lineLimit(1)
+                }
+
+                Divider().frame(height: 28)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Translate")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(MBoardTheme.secondaryInk)
+                    Text(coordinator.settings.offlineTranslationEnabled
+                         ? coordinator.settings.translationDirection.shortLabel
+                         : "Off")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(MBoardTheme.primaryInk)
+                        .lineLimit(1)
                 }
 
                 Divider().frame(height: 28)
@@ -181,7 +223,7 @@ struct HomeSectionView: View {
                         ForEach(coordinator.settings.hotKey.displayTokens, id: \.self) { token in
                             KeyCapView(label: token)
                         }
-                        Text("· Esc cancels")
+                        Text("· Esc")
                             .font(.system(size: 11.5))
                             .foregroundStyle(MBoardTheme.secondaryInk)
                     }
@@ -286,7 +328,10 @@ struct HomeSectionView: View {
                                         },
                                         onDelete: {
                                             Task { await coordinator.deleteHistoryRecord(id: record.id) }
-                                        }
+                                        },
+                                        onTranslate: translatorReady ? { text in
+                                            quickTranslatePayload = QuickTranslatePayload(initialText: text)
+                                        } : nil
                                     )
                                 }
                             }
@@ -295,6 +340,11 @@ struct HomeSectionView: View {
                 }
             }
         }
+    }
+
+    private func refreshTranslatorState() async {
+        let translator = TranslationEngineFactory.makeTranslator(settings: coordinator.settings)
+        translatorReady = await translator.readiness().ready
     }
 }
 
@@ -305,6 +355,7 @@ private struct HistoryRecordCard: View {
     let onToggleExpand: () -> Void
     let onCopy: (String) -> Void
     let onDelete: () -> Void
+    let onTranslate: ((String) -> Void)?
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -342,6 +393,17 @@ private struct HistoryRecordCard: View {
                     .onTapGesture(perform: onToggleExpand)
 
                     HStack(spacing: 6) {
+                        if let onTranslate {
+                            Button {
+                                onTranslate(record.enhancedText)
+                            } label: {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 11.5))
+                            }
+                            .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                            .help("Translate offline")
+                        }
+
                         Button {
                             onCopy(record.enhancedText)
                         } label: {

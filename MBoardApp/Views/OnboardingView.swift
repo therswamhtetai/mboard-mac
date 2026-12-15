@@ -741,7 +741,7 @@ struct OnboardingView: View {
                         }
                         .buttonStyle(NotionSecondaryButtonStyle(compact: true))
 
-                    case .transcribing, .enhancing:
+                    case .transcribing, .enhancing, .translating:
                         Button("Cancel") {
                             cancelTestIfActive()
                         }
@@ -811,8 +811,8 @@ struct OnboardingView: View {
         switch coordinator.phase {
         case .recording:
             NotionStatusBadge(text: "Listening… \(DictationPillView.formatElapsed(coordinator.elapsedSeconds))", style: .solid)
-        case .transcribing, .enhancing:
-            NotionStatusBadge(text: "Transcribing…", style: .subtle)
+        case .transcribing, .enhancing, .translating:
+            NotionStatusBadge(text: coordinator.phase == .translating ? "Translating…" : "Transcribing…", style: .subtle)
         default:
             if scratchpad.hasDictatedInsertion {
                 NotionStatusBadge(text: "Text inserted", systemImage: "checkmark", style: .solid)
@@ -864,6 +864,7 @@ struct OnboardingView: View {
         var next: [SpeechEngineKind: EngineReadiness] = [:]
         for kind in SpeechEngineKind.allCases {
             var copy = coordinator.settings
+            copy.activeCustomSpeechModelID = nil
             copy.speechEngine = kind
             let engine = SpeechEngineFactory.makeEngine(settings: copy, keyStore: keyStore)
             next[kind] = await engine.readiness()
@@ -877,6 +878,7 @@ struct OnboardingView: View {
         return DictationSessionOverrides(
             speechEngineOverride: engineChoice,
             disableRemoteEnhancement: true,
+            disableOfflineTranslation: true,
             recordToHistory: false,
             onSessionStarted: { [weak controller] sessionID in
                 activeTestSessionID = sessionID
@@ -930,6 +932,7 @@ struct OnboardingView: View {
         coordinator.clearSessionOverridesProvider(id: overridesRegistrationID)
         cancelTestIfActive()
         var next = coordinator.settings
+        next.activeCustomSpeechModelID = nil
         next.speechEngine = draftEngine
         next.autoPasteEnabled = !copyOnlyFallbackChoice
         next.hasCompletedOnboarding = true

@@ -222,6 +222,28 @@ final class VisualSnapshotTests: XCTestCase {
                 )
             }
         }
+
+        // 5. Add Model & Quick Translate Sheets
+        try await renderView(
+            AddModelSheetView(
+                coordinator: runtime.coordinator,
+                setupRunner: runtime.setupRunner,
+                onModelAdded: {}
+            ),
+            size: NSSize(width: 580, height: 540),
+            appearance: .darkAqua,
+            to: dirURL.appendingPathComponent("09-add-model-dark.png")
+        )
+        try await renderView(
+            QuickTranslateSheetView(
+                coordinator: runtime.coordinator,
+                initialText: "အီလက်ထရွန်းနစ် သည် လျှပ်စစ်ပတ်လမ်းများကို လေ့လာသည့် ပညာ ဖြစ်သည်။",
+                autoTranslateOnAppear: false
+            ),
+            size: NSSize(width: 560, height: 470),
+            appearance: .darkAqua,
+            to: dirURL.appendingPathComponent("10-quick-translate-dark.png")
+        )
     }
 
     private func glassPopoverShowcase(menuView: MenuBarView, isDark: Bool) -> some View {

@@ -10,21 +10,40 @@ struct ModelsSectionView: View {
 
     @State private var readinessMap: [SpeechEngineKind: EngineReadiness] = [:]
     @State private var diskSizeMap: [SpeechEngineKind: UInt64] = [:]
+    @State private var translatorReadiness = EngineReadiness(ready: false, summary: "Not installed")
+    @State private var translatorDiskBytes: UInt64 = 0
+    @State private var customReadinessMap: [String: EngineReadiness] = [:]
     @State private var statusBanner: String?
     @State private var isBusy = false
     @State private var showLogs = false
     @State private var pendingDeleteEngine: SpeechEngineKind?
+    @State private var pendingDeleteTranslator = false
+    @State private var pendingDeleteCustom: CustomModelEntry?
     @State private var copiedUVCommand = false
     @State private var showCloudConfig = false
     @State private var cloudKeyInput = ""
     @State private var cloudKeyError: String?
     @State private var hasStoredCloudKey = false
+    @State private var showingAddModel = false
+    @State private var showingQuickTranslate = false
 
     private let localEngines: [SpeechEngineKind] = [
         .naraSAR,
         .freococoBurmeseOnly,
         .rajLocalMLX,
     ]
+
+    private var customLocalSpeechModels: [CustomModelEntry] {
+        coordinator.settings.customModels.filter { $0.role == .speech && $0.format.isLocal }
+    }
+
+    private var customTranslationModels: [CustomModelEntry] {
+        coordinator.settings.customModels.filter { $0.role == .translation }
+    }
+
+    private var customCloudModels: [CustomModelEntry] {
+        coordinator.settings.customModels.filter { $0.format == .openRouterCloud }
+    }
 
     var body: some View {
         ScrollView {
@@ -50,7 +69,9 @@ struct ModelsSectionView: View {
                 }
 
                 localModelsSection
+                translationModelsSection
                 cloudModelsSection
+                runtimeMaintenanceCard
             }
             .padding(32)
             .frame(maxWidth: 780, alignment: .leading)
@@ -63,6 +84,18 @@ struct ModelsSectionView: View {
             if !running {
                 Task { await refreshAllState() }
             }
+        }
+        .sheet(isPresented: $showingAddModel) {
+            AddModelSheetView(
+                coordinator: coordinator,
+                setupRunner: setupRunner,
+                onModelAdded: {
+                    Task { await refreshAllState() }
+                }
+            )
+        }
+        .sheet(isPresented: $showingQuickTranslate) {
+            QuickTranslateSheetView(coordinator: coordinator)
         }
         .confirmationDialog(
             "Delete \(pendingDeleteEngine?.displayName ?? "model") weights?",
@@ -85,28 +118,72 @@ struct ModelsSectionView: View {
                 Text(deleteConfirmationMessage(for: engine))
             }
         }
+        .confirmationDialog(
+            "Delete MyanmarTranslator-210M-Pro weights?",
+            isPresented: $pendingDeleteTranslator,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Weights", role: .destructive) {
+                deleteBuiltInTranslator()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removes the downloaded ~424 MB weights from Application Support. Offline translation will turn off until re-downloaded.")
+        }
+        .confirmationDialog(
+            "Remove \(pendingDeleteCustom?.name ?? "model")?",
+            isPresented: Binding(
+                get: { pendingDeleteCustom != nil },
+                set: { if !$0 { pendingDeleteCustom = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let entry = pendingDeleteCustom {
+                Button(entry.isManagedByApp ? "Remove & Delete Files" : "Remove from MBoard", role: .destructive) {
+                    removeCustomEntry(entry)
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteCustom = nil
+            }
+        } message: {
+            if let entry = pendingDeleteCustom {
+                Text(entry.isManagedByApp
+                     ? "Removes this entry and deletes its downloaded files inside Application Support."
+                     : "Removes this entry from MBoard without deleting files from your local folder.")
+            }
+        }
     }
 
     private var headerRow: some View {
         HStack(alignment: .top) {
             NotionPageHeader(
                 "Models",
-                subtitle: "Choose an on-device model or a cloud model via OpenRouter."
+                subtitle: "Choose an on-device speech or translation model, add custom HuggingFace/local models, or use OpenRouter Cloud."
             )
             Spacer()
-            Button("Refresh") {
-                Task { await refreshAllState() }
+            HStack(spacing: 8) {
+                Button("Refresh") {
+                    Task { await refreshAllState() }
+                }
+                .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+
+                Button {
+                    showingAddModel = true
+                } label: {
+                    Label("Add Model", systemImage: "plus")
+                }
+                .buttonStyle(NotionPrimaryButtonStyle(compact: true))
             }
-            .buttonStyle(NotionSecondaryButtonStyle(compact: true))
         }
     }
 
-    // MARK: - Local Models Section
+    // MARK: - Local Speech Models Section
 
     private var localModelsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             NotionSectionHeading(
-                "Local Models",
+                "Local Speech Models",
                 caption: "Runs privately on your Mac. Audio never leaves this device."
             )
 
@@ -118,9 +195,199 @@ struct ModelsSectionView: View {
                 ForEach(localEngines) { kind in
                     localModelCard(for: kind)
                 }
-            }
 
-            runtimeMaintenanceCard
+                ForEach(customLocalSpeechModels) { entry in
+                    customSpeechModelCard(entry)
+                }
+            }
+        }
+    }
+
+    // MARK: - Translation Models Section
+
+    private var translationModelsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NotionSectionHeading(
+                "Translation Models",
+                caption: "Offline bidirectional Burmese ↔ English translation powered by Apple Silicon MLX."
+            )
+
+            VStack(spacing: 12) {
+                builtInTranslatorCard
+
+                ForEach(customTranslationModels) { entry in
+                    customTranslationModelCard(entry)
+                }
+
+                if translatorReadiness.ready || customTranslationModels.contains(where: { customReadinessMap[$0.id]?.ready == true }) {
+                    offlineTranslationControlsCard
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var builtInTranslatorCard: some View {
+        let isCustomOverrideActive = coordinator.settings.activeCustomTranslationModelID != nil
+        let isSelected = !isCustomOverrideActive
+        let isInstalled = translatorReadiness.ready
+        let isDownloading = setupRunner.isRunning && setupRunner.activeTarget == .builtInTranslator
+
+        NotionCard(subtle: false, padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text("MyanmarTranslator-210M-Pro")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(MBoardTheme.primaryInk)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            if isInstalled && isSelected && coordinator.settings.offlineTranslationEnabled {
+                                NotionStatusBadge(text: "Active", systemImage: "checkmark", style: .solid)
+                            } else if isInstalled {
+                                NotionStatusBadge(text: "Installed", style: .subtle)
+                            } else {
+                                NotionStatusBadge(text: "Not installed", style: .outline)
+                            }
+
+                            NotionStatusBadge(text: "MY ↔ EN", style: .outline)
+                            NotionStatusBadge(text: "MLX", style: .outline)
+
+                            Text(translatorDiskBytes > 0 ? formattedBytes(translatorDiskBytes) : "~424 MB")
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(MBoardTheme.secondaryInk)
+                        }
+
+                        Text("Offline Burmese ↔ English neural translator by freococo · Runs on Metal GPU without PyTorch.")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(MBoardTheme.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 8) {
+                        if isDownloading {
+                            Button("Cancel") {
+                                setupRunner.cancel()
+                            }
+                            .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                            .frame(width: 112, alignment: .trailing)
+
+                            Color.clear.frame(width: 32, height: 26)
+                        } else if isInstalled {
+                            if isCustomOverrideActive {
+                                Button {
+                                    coordinator.settings.activeCustomTranslationModelID = nil
+                                    Task { await refreshAllState() }
+                                } label: {
+                                    Text("Use model")
+                                        .frame(width: 92)
+                                }
+                                .buttonStyle(NotionPrimaryButtonStyle(compact: true))
+                                .frame(width: 112, alignment: .trailing)
+                            } else {
+                                Button {
+                                    showingQuickTranslate = true
+                                } label: {
+                                    Text("Translate…")
+                                        .frame(width: 92)
+                                }
+                                .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                                .frame(width: 112, alignment: .trailing)
+                            }
+
+                            Menu {
+                                Button("Quick Translate…") {
+                                    coordinator.settings.activeCustomTranslationModelID = nil
+                                    showingQuickTranslate = true
+                                }
+                                Button("Warm up in memory") {
+                                    warmUpTranslator(customEntry: nil)
+                                }
+                                Button("Verify integrity (SHA-256)") {
+                                    setupRunner.downloadTranslator(forceRuntimeReinstall: false)
+                                }
+                                .disabled(setupRunner.isRunning)
+
+                                Button("Unload from RAM") {
+                                    unloadTranslator()
+                                }
+                                Divider()
+                                Button("Delete weights…", role: .destructive) {
+                                    pendingDeleteTranslator = true
+                                }
+                                .disabled(setupRunner.isRunning)
+                            } label: {
+                                ellipsisButtonLabel
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .frame(width: 32, height: 26)
+                        } else {
+                            Button {
+                                setupRunner.downloadTranslator()
+                            } label: {
+                                Text("Download")
+                                    .frame(width: 92)
+                            }
+                            .buttonStyle(NotionPrimaryButtonStyle(compact: true))
+                            .disabled(setupRunner.isRunning || !setupRunner.uvAvailable)
+                            .frame(width: 112, alignment: .trailing)
+
+                            Color.clear.frame(width: 32, height: 26)
+                        }
+                    }
+                    .frame(width: 152, alignment: .trailing)
+                }
+
+                if isDownloading {
+                    downloadProgressRow
+                }
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isInstalled && isSelected && coordinator.settings.offlineTranslationEnabled ? MBoardTheme.primaryInk.opacity(0.45) : .clear, lineWidth: 1.2)
+        )
+    }
+
+    private var offlineTranslationControlsCard: some View {
+        NotionCard(subtle: true, padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: $coordinator.settings.offlineTranslationEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Auto-translate dictated text offline")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(MBoardTheme.primaryInk)
+                        Text("Translates speech locally after transcription before pasting into the target app.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(MBoardTheme.secondaryInk)
+                    }
+                }
+                .toggleStyle(NotionToggleStyle())
+
+                HStack(spacing: 12) {
+                    Text("Direction")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(MBoardTheme.primaryInk)
+
+                    NotionSegmentedPicker(
+                        options: TranslationDirection.allCases,
+                        selection: $coordinator.settings.translationDirection,
+                        label: \.shortLabel
+                    )
+                    .frame(width: 240)
+
+                    Spacer()
+
+                    Button("Quick Translate…") {
+                        showingQuickTranslate = true
+                    }
+                    .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                }
+            }
         }
     }
 
@@ -133,7 +400,13 @@ struct ModelsSectionView: View {
                 caption: "Zero-download transcription powered by your OpenRouter API key."
             )
 
-            cloudModelCard
+            VStack(spacing: 12) {
+                cloudModelCard
+
+                ForEach(customCloudModels) { entry in
+                    customCloudModelCard(entry)
+                }
+            }
         }
     }
 
@@ -141,7 +414,7 @@ struct ModelsSectionView: View {
         NotionCard(subtle: true, padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Install uv to download local speech models", systemImage: "terminal")
+                    Label("Install uv to download local models", systemImage: "terminal")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(MBoardTheme.primaryInk)
                     Spacer()
@@ -170,10 +443,10 @@ struct ModelsSectionView: View {
 
     @ViewBuilder
     private func localModelCard(for kind: SpeechEngineKind) -> some View {
-        let isActive = coordinator.settings.speechEngine == kind
+        let isActive = coordinator.settings.activeCustomSpeechModelID == nil && coordinator.settings.speechEngine == kind
         let readiness = readinessMap[kind]
         let isInstalled = readiness?.ready == true
-        let isDownloadingThis = setupRunner.isRunning && setupRunner.activeEngine == kind
+        let isDownloadingThis = setupRunner.isRunning && setupRunner.activeTarget == .builtInSpeech(kind)
         let diskBytes = diskSizeMap[kind] ?? 0
 
         NotionCard(subtle: false, padding: 16) {
@@ -212,7 +485,6 @@ struct ModelsSectionView: View {
 
                     Spacer(minLength: 8)
 
-                    // Fixed 152 pt trailing column aligns every button across Local & Cloud cards cleanly.
                     localTrailingActions(
                         kind: kind,
                         isActive: isActive,
@@ -223,19 +495,7 @@ struct ModelsSectionView: View {
                 }
 
                 if isDownloadingThis {
-                    VStack(alignment: .leading, spacing: 6) {
-                        NotionProgressBar(value: setupRunner.progress)
-                        HStack {
-                            Text(setupRunner.statusText)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(MBoardTheme.secondaryInk)
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(Int((setupRunner.progress * 100).rounded()))%")
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundStyle(MBoardTheme.secondaryInk)
-                        }
-                    }
+                    downloadProgressRow
                 }
             }
         }
@@ -243,6 +503,292 @@ struct ModelsSectionView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(isActive ? MBoardTheme.primaryInk.opacity(0.45) : .clear, lineWidth: 1.2)
         )
+    }
+
+    @ViewBuilder
+    private func customSpeechModelCard(_ entry: CustomModelEntry) -> some View {
+        let isActive = coordinator.settings.activeCustomSpeechModelID == entry.id
+        let isReady = customReadinessMap[entry.id]?.ready == true
+        let diskBytes = entry.localPath.map { MBoardPaths.directorySizeBytes(at: URL(fileURLWithPath: $0)) } ?? (entry.sizeBytes ?? 0)
+
+        NotionCard(subtle: false, padding: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(entry.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(MBoardTheme.primaryInk)
+
+                        if isActive {
+                            NotionStatusBadge(text: "Active", systemImage: "checkmark", style: .solid)
+                        } else if isReady {
+                            NotionStatusBadge(text: "Custom", style: .subtle)
+                        } else {
+                            NotionStatusBadge(text: "Missing files", style: .outline)
+                        }
+
+                        NotionStatusBadge(text: entry.format.displayName, style: .outline)
+                        if diskBytes > 0 {
+                            Text(formattedBytes(diskBytes))
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(MBoardTheme.secondaryInk)
+                        }
+                    }
+
+                    Text("\(entry.isManagedByApp ? "HuggingFace" : "Local Folder") · \(entry.source.summaryLabel)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(MBoardTheme.secondaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    if !isActive {
+                        Button {
+                            coordinator.settings.activeCustomSpeechModelID = entry.id
+                            Task { await refreshAllState() }
+                        } label: {
+                            Text("Use model")
+                                .frame(width: 92)
+                        }
+                        .buttonStyle(NotionPrimaryButtonStyle(compact: true))
+                        .disabled(!isReady)
+                        .frame(width: 112, alignment: .trailing)
+                    } else {
+                        Button {
+                            warmUpCustomSpeech(entry)
+                        } label: {
+                            Text("Warm up")
+                                .frame(width: 92)
+                        }
+                        .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                        .disabled(isBusy || !isReady)
+                        .frame(width: 112, alignment: .trailing)
+                    }
+
+                    Menu {
+                        Button("Warm up in memory") { warmUpCustomSpeech(entry) }
+                            .disabled(!isReady)
+                        if let path = entry.localPath {
+                            Button("Reveal in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            }
+                        }
+                        Button("Unload from RAM") { unloadLocalEngines() }
+                        Divider()
+                        Button(entry.isManagedByApp ? "Remove & delete…" : "Remove from MBoard…", role: .destructive) {
+                            pendingDeleteCustom = entry
+                        }
+                    } label: {
+                        ellipsisButtonLabel
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .frame(width: 32, height: 26)
+                }
+                .frame(width: 152, alignment: .trailing)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isActive ? MBoardTheme.primaryInk.opacity(0.45) : .clear, lineWidth: 1.2)
+        )
+    }
+
+    @ViewBuilder
+    private func customTranslationModelCard(_ entry: CustomModelEntry) -> some View {
+        let isActive = coordinator.settings.activeCustomTranslationModelID == entry.id
+        let isReady = customReadinessMap[entry.id]?.ready == true
+        let diskBytes = entry.localPath.map { MBoardPaths.directorySizeBytes(at: URL(fileURLWithPath: $0)) } ?? (entry.sizeBytes ?? 0)
+
+        NotionCard(subtle: false, padding: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(entry.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(MBoardTheme.primaryInk)
+
+                        if isActive {
+                            NotionStatusBadge(text: "Active", systemImage: "checkmark", style: .solid)
+                        } else if isReady {
+                            NotionStatusBadge(text: "Custom", style: .subtle)
+                        } else {
+                            NotionStatusBadge(text: "Missing files", style: .outline)
+                        }
+
+                        NotionStatusBadge(text: entry.format.displayName, style: .outline)
+                        if diskBytes > 0 {
+                            Text(formattedBytes(diskBytes))
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(MBoardTheme.secondaryInk)
+                        }
+                    }
+
+                    Text("\(entry.isManagedByApp ? "HuggingFace" : "Local Folder") · \(entry.source.summaryLabel)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(MBoardTheme.secondaryInk)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    if !isActive {
+                        Button {
+                            coordinator.settings.activeCustomTranslationModelID = entry.id
+                            Task { await refreshAllState() }
+                        } label: {
+                            Text("Use model")
+                                .frame(width: 92)
+                        }
+                        .buttonStyle(NotionPrimaryButtonStyle(compact: true))
+                        .disabled(!isReady)
+                        .frame(width: 112, alignment: .trailing)
+                    } else {
+                        Button {
+                            showingQuickTranslate = true
+                        } label: {
+                            Text("Translate…")
+                                .frame(width: 92)
+                        }
+                        .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                        .disabled(!isReady)
+                        .frame(width: 112, alignment: .trailing)
+                    }
+
+                    Menu {
+                        Button("Warm up in memory") { warmUpTranslator(customEntry: entry) }
+                            .disabled(!isReady)
+                        if let path = entry.localPath {
+                            Button("Reveal in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            }
+                        }
+                        Button("Unload from RAM") { unloadTranslator() }
+                        Divider()
+                        Button(entry.isManagedByApp ? "Remove & delete…" : "Remove from MBoard…", role: .destructive) {
+                            pendingDeleteCustom = entry
+                        }
+                    } label: {
+                        ellipsisButtonLabel
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .frame(width: 32, height: 26)
+                }
+                .frame(width: 152, alignment: .trailing)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isActive ? MBoardTheme.primaryInk.opacity(0.45) : .clear, lineWidth: 1.2)
+        )
+    }
+
+    @ViewBuilder
+    private func customCloudModelCard(_ entry: CustomModelEntry) -> some View {
+        let slug: String = {
+            if case .openRouter(let s) = entry.source { return s }
+            return entry.name
+        }()
+        let isActive: Bool = {
+            if entry.role == .speech {
+                return coordinator.settings.activeCustomSpeechModelID == entry.id
+            }
+            return coordinator.settings.openRouterEnhancerModel == slug
+        }()
+
+        NotionCard(subtle: false, padding: 16) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(entry.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(MBoardTheme.primaryInk)
+                        NotionStatusBadge(text: entry.role.displayName, style: .subtle)
+                        if isActive {
+                            NotionStatusBadge(text: "Active", systemImage: "checkmark", style: .solid)
+                        }
+                    }
+                    Text("OpenRouter · \(slug)")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(MBoardTheme.secondaryInk)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    Button {
+                        if entry.role == .speech {
+                            coordinator.settings.openRouterSTTModel = slug
+                            coordinator.settings.speechEngine = .openRouterSTT
+                            coordinator.settings.activeCustomSpeechModelID = entry.id
+                        } else {
+                            coordinator.settings.openRouterEnhancerModel = slug
+                        }
+                    } label: {
+                        Text(isActive ? "Active" : "Use model")
+                            .frame(width: 92)
+                    }
+                    .buttonStyle(NotionSecondaryButtonStyle(compact: true))
+                    .disabled(isActive)
+                    .frame(width: 112, alignment: .trailing)
+
+                    Button {
+                        pendingDeleteCustom = entry
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(MBoardTheme.destructiveInk)
+                            .frame(width: 32, height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(MBoardTheme.secondaryButtonFill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(MBoardTheme.hairline, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: 32, height: 26)
+                }
+                .frame(width: 152, alignment: .trailing)
+            }
+        }
+    }
+
+    private var downloadProgressRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NotionProgressBar(value: setupRunner.progress)
+            HStack {
+                Text(setupRunner.statusText)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MBoardTheme.secondaryInk)
+                    .lineLimit(1)
+                Spacer()
+                Text("\(Int((setupRunner.progress * 100).rounded()))%")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(MBoardTheme.secondaryInk)
+            }
+        }
+    }
+
+    private var ellipsisButtonLabel: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(MBoardTheme.primaryInk)
+            .frame(width: 32, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(MBoardTheme.secondaryButtonFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(MBoardTheme.hairline, lineWidth: 1)
+            )
     }
 
     @ViewBuilder
@@ -264,6 +810,7 @@ struct ModelsSectionView: View {
             } else if isInstalled {
                 if !isActive {
                     Button {
+                        coordinator.settings.activeCustomSpeechModelID = nil
                         coordinator.settings.speechEngine = kind
                     } label: {
                         Text("Use model")
@@ -301,18 +848,7 @@ struct ModelsSectionView: View {
                     }
                     .disabled(setupRunner.isRunning)
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(MBoardTheme.primaryInk)
-                        .frame(width: 32, height: 26)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(MBoardTheme.secondaryButtonFill)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(MBoardTheme.hairline, lineWidth: 1)
-                        )
+                    ellipsisButtonLabel
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -334,7 +870,7 @@ struct ModelsSectionView: View {
     }
 
     private var cloudModelCard: some View {
-        let isActive = coordinator.settings.speechEngine == .openRouterSTT
+        let isActive = coordinator.settings.activeCustomSpeechModelID == nil && coordinator.settings.speechEngine == .openRouterSTT
         let isExpanded = isActive || showCloudConfig
 
         return NotionCard(subtle: false, padding: 16) {
@@ -382,6 +918,7 @@ struct ModelsSectionView: View {
                             .frame(width: 112, alignment: .trailing)
                         } else if !isActive {
                             Button {
+                                coordinator.settings.activeCustomSpeechModelID = nil
                                 coordinator.settings.speechEngine = .openRouterSTT
                             } label: {
                                 Text("Use model")
@@ -546,7 +1083,7 @@ struct ModelsSectionView: View {
                     }
                 }
 
-                if setupRunner.isRunning && setupRunner.activeEngine == nil {
+                if setupRunner.isRunning && setupRunner.activeTarget == .runtimeRepair {
                     VStack(alignment: .leading, spacing: 6) {
                         NotionProgressBar(value: setupRunner.progress)
                         HStack {
@@ -609,6 +1146,7 @@ struct ModelsSectionView: View {
         var nextSizes: [SpeechEngineKind: UInt64] = [:]
         for kind in SpeechEngineKind.allCases {
             var copy = coordinator.settings
+            copy.activeCustomSpeechModelID = nil
             copy.speechEngine = kind
             let engine = SpeechEngineFactory.makeEngine(settings: copy, keyStore: keyStore)
             nextReadiness[kind] = await engine.readiness()
@@ -616,14 +1154,37 @@ struct ModelsSectionView: View {
                 nextSizes[kind] = MBoardPaths.directorySizeBytes(at: dir)
             }
         }
+
+        let builtInTranslator = WorkerBackedTranslationEngine(modelDirOverride: MBoardPaths.translatorModelDirectory)
+        translatorReadiness = await builtInTranslator.readiness()
+        translatorDiskBytes = MBoardPaths.directorySizeBytes(at: MBoardPaths.translatorModelDirectory)
+
+        var nextCustomReadiness: [String: EngineReadiness] = [:]
+        for entry in coordinator.settings.customModels {
+            if entry.role == .speech {
+                var copy = coordinator.settings
+                copy.activeCustomSpeechModelID = entry.id
+                let engine = SpeechEngineFactory.makeEngine(settings: copy, keyStore: keyStore)
+                nextCustomReadiness[entry.id] = await engine.readiness()
+            } else if entry.role == .translation, let path = entry.localPath {
+                let t = WorkerBackedTranslationEngine(
+                    modelDirOverride: URL(fileURLWithPath: path, isDirectory: true),
+                    displayName: entry.name
+                )
+                nextCustomReadiness[entry.id] = await t.readiness()
+            }
+        }
+
         readinessMap = nextReadiness
         diskSizeMap = nextSizes
+        customReadinessMap = nextCustomReadiness
     }
 
     private func warmUp(_ kind: SpeechEngineKind) {
         isBusy = true
         statusBanner = "Loading \(kind.displayName) into memory…"
         var copy = coordinator.settings
+        copy.activeCustomSpeechModelID = nil
         copy.speechEngine = kind
         Task {
             let engine = SpeechEngineFactory.makeEngine(settings: copy, keyStore: keyStore)
@@ -638,19 +1199,64 @@ struct ModelsSectionView: View {
         }
     }
 
+    private func warmUpCustomSpeech(_ entry: CustomModelEntry) {
+        isBusy = true
+        statusBanner = "Loading \(entry.name) into memory…"
+        var copy = coordinator.settings
+        copy.activeCustomSpeechModelID = entry.id
+        Task {
+            let engine = SpeechEngineFactory.makeEngine(settings: copy, keyStore: keyStore)
+            do {
+                try await engine.warmUp()
+                statusBanner = "\(entry.name) is warmed up and ready."
+            } catch {
+                statusBanner = error.localizedDescription
+            }
+            isBusy = false
+            await refreshAllState()
+        }
+    }
+
+    private func warmUpTranslator(customEntry: CustomModelEntry?) {
+        isBusy = true
+        let label = customEntry?.name ?? "MyanmarTranslator-210M-Pro"
+        statusBanner = "Loading \(label) onto Metal GPU…"
+        let dirURL = customEntry?.localPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? MBoardPaths.translatorModelDirectory
+        let translator = WorkerBackedTranslationEngine(modelDirOverride: dirURL, displayName: label)
+        Task {
+            do {
+                try await translator.warmUp()
+                statusBanner = "\(label) is warmed up and ready."
+            } catch {
+                statusBanner = error.localizedDescription
+            }
+            isBusy = false
+            await refreshAllState()
+        }
+    }
+
+    private func unloadTranslator() {
+        isBusy = true
+        Task {
+            let ok = await LocalASRWorkerClient.shared.unload(engine: "myanmar_translator")
+            statusBanner = ok ? "Translation model unloaded from memory." : "Could not unload translation model."
+            isBusy = false
+        }
+    }
+
     private func unloadLocalEngines() {
         isBusy = true
         Task {
             let stopped = await LocalASRWorkerClient.shared.unload(engine: nil)
             statusBanner = stopped
-                ? "Local speech worker unloaded from memory."
-                : "Local speech worker did not exit yet — try again."
+                ? "Local worker unloaded from memory."
+                : "Local worker did not exit yet — try again."
             isBusy = false
         }
     }
 
     private func deleteConfirmationMessage(for kind: SpeechEngineKind) -> String {
-        if coordinator.settings.speechEngine == kind {
+        if coordinator.settings.activeCustomSpeechModelID == nil && coordinator.settings.speechEngine == kind {
             return "This is your active speech engine. Removing its weights frees disk space and switches MBoard to another installed model (or OpenRouter Cloud STT)."
         }
         return "Removes the downloaded weights from Application Support. You can re-download anytime."
@@ -662,7 +1268,7 @@ struct ModelsSectionView: View {
         Task {
             do {
                 try await setupRunner.deleteModel(kind)
-                if coordinator.settings.speechEngine == kind {
+                if coordinator.settings.activeCustomSpeechModelID == nil && coordinator.settings.speechEngine == kind {
                     let fallback = localEngines.first { candidate in
                         candidate != kind && readinessMap[candidate]?.ready == true
                     } ?? .openRouterSTT
@@ -671,6 +1277,46 @@ struct ModelsSectionView: View {
                 statusBanner = "Removed \(kind.displayName) weights."
             } catch {
                 statusBanner = "Could not delete weights: \(error.localizedDescription)"
+            }
+            isBusy = false
+            await refreshAllState()
+        }
+    }
+
+    private func deleteBuiltInTranslator() {
+        pendingDeleteTranslator = false
+        isBusy = true
+        Task {
+            do {
+                try await setupRunner.deleteTranslator()
+                if coordinator.settings.activeCustomTranslationModelID == nil {
+                    coordinator.settings.offlineTranslationEnabled = false
+                }
+                statusBanner = "Removed MyanmarTranslator-210M-Pro weights."
+            } catch {
+                statusBanner = "Could not delete translator weights: \(error.localizedDescription)"
+            }
+            isBusy = false
+            await refreshAllState()
+        }
+    }
+
+    private func removeCustomEntry(_ entry: CustomModelEntry) {
+        pendingDeleteCustom = nil
+        isBusy = true
+        Task {
+            do {
+                try await setupRunner.removeCustomModel(entry, deleteManagedFiles: entry.isManagedByApp)
+                coordinator.settings.customModels.removeAll { $0.id == entry.id }
+                if coordinator.settings.activeCustomSpeechModelID == entry.id {
+                    coordinator.settings.activeCustomSpeechModelID = nil
+                }
+                if coordinator.settings.activeCustomTranslationModelID == entry.id {
+                    coordinator.settings.activeCustomTranslationModelID = nil
+                }
+                statusBanner = "Removed \(entry.name)."
+            } catch {
+                statusBanner = "Could not remove model: \(error.localizedDescription)"
             }
             isBusy = false
             await refreshAllState()

@@ -44,6 +44,7 @@ public struct WorkerResponse: Codable, Sendable {
     public let engine: String?
     public let active_engine: String?
     public let text: String?
+    public let direction: String?
     public let loaded: Bool?
     public let did_load: Bool?
     public let audio_sec: Double?
@@ -134,16 +135,28 @@ public actor LocalASRWorkerClient {
         paths
     }
 
-    public func warmup(engine: String) async throws -> WorkerResponse {
+    public func warmup(
+        engine: String,
+        modelDir: String? = nil,
+        modelPath: String? = nil,
+        vocabPath: String? = nil
+    ) async throws -> WorkerResponse {
         cancelIdleTimer()
+        var payload: [String: Any] = [
+            "cmd": "warmup",
+            "engine": engine,
+            "models_root": paths.modelsRootURL.path,
+            "vocab_path": vocabPath ?? paths.freococoVocabURL?.path ?? "",
+        ]
+        if let modelDir, !modelDir.isEmpty {
+            payload["model_dir"] = modelDir
+        }
+        if let modelPath, !modelPath.isEmpty {
+            payload["model_path"] = modelPath
+        }
         let resp = try await serializedCommand(
             priority: .lifecycle,
-            payload: [
-                "cmd": "warmup",
-                "engine": engine,
-                "models_root": paths.modelsRootURL.path,
-                "vocab_path": paths.freococoVocabURL?.path ?? "",
-            ],
+            payload: payload,
             timeoutSeconds: 90,
             drainWindowOnCancel: 0.5,
             terminateWorkerIfDrainFailsAfterDispatch: true
@@ -156,6 +169,9 @@ public actor LocalASRWorkerClient {
         engine: String,
         wavData: Data,
         language: String? = nil,
+        modelDir: String? = nil,
+        modelPath: String? = nil,
+        vocabPath: String? = nil,
         isPreview: Bool = false,
         timeoutSeconds: Double = 60
     ) async throws -> WorkerResponse {
@@ -175,10 +191,16 @@ public actor LocalASRWorkerClient {
             "engine": engine,
             "wav_path": tempURL.path,
             "models_root": paths.modelsRootURL.path,
-            "vocab_path": paths.freococoVocabURL?.path ?? "",
+            "vocab_path": vocabPath ?? paths.freococoVocabURL?.path ?? "",
         ]
         if let language, !language.isEmpty {
             payload["language"] = language
+        }
+        if let modelDir, !modelDir.isEmpty {
+            payload["model_dir"] = modelDir
+        }
+        if let modelPath, !modelPath.isEmpty {
+            payload["model_path"] = modelPath
         }
 
         do {
@@ -200,6 +222,36 @@ public actor LocalASRWorkerClient {
         }
     }
 
+    public func translate(
+        text: String,
+        direction: String,
+        modelDir: String? = nil,
+        numBeams: Int = 2,
+        timeoutSeconds: Double = 60
+    ) async throws -> WorkerResponse {
+        cancelIdleTimer()
+        var payload: [String: Any] = [
+            "cmd": "translate",
+            "engine": "myanmar_translator",
+            "text": text,
+            "direction": direction,
+            "models_root": paths.modelsRootURL.path,
+            "num_beams": max(1, min(4, numBeams)),
+        ]
+        if let modelDir, !modelDir.isEmpty {
+            payload["model_dir"] = modelDir
+        }
+        let resp = try await serializedCommand(
+            priority: .finalTranscribe,
+            payload: payload,
+            timeoutSeconds: timeoutSeconds,
+            drainWindowOnCancel: 0.6,
+            terminateWorkerIfDrainFailsAfterDispatch: true
+        )
+        resetIdleTimer()
+        return resp
+    }
+
     private func scheduleTempCleanupAfterProcessExits(_ proc: Process, url: URL) {
         Task.detached { [weak self] in
             while proc.isRunning {
@@ -210,9 +262,25 @@ public actor LocalASRWorkerClient {
         }
     }
 
-    /// Reaps the local worker process completely so macOS reclaims all CPU & Metal unified memory.
+    /// Reaps the local worker process completely when `engine == nil`, or unloads a specific engine slot in-process.
     @discardableResult
     public func unload(engine: String? = nil) async -> Bool {
+        if let engine, let proc = process, proc.isRunning {
+            let resp = try? await serializedCommand(
+                priority: .lifecycle,
+                payload: [
+                    "cmd": "unload",
+                    "engine": engine,
+                ],
+                timeoutSeconds: 4.0,
+                drainWindowOnCancel: 0,
+                terminateWorkerIfDrainFailsAfterDispatch: false
+            )
+            if resp?.ok == true {
+                resetIdleTimer()
+                return true
+            }
+        }
         cancelIdleTimer()
         return await shutdownInternal(timeoutSeconds: 2.5)
     }

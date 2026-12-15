@@ -4,8 +4,8 @@ MBoard for macOS is designed around on-device dictation first. Network requests 
 
 ## What Stays on Your Mac
 
-- **Local speech models (`Nara SAR`, `MBoard Original / freococo`, `Raj-0.6B MLX`):**
-  All audio capture and speech recognition runs locally inside an isolated Python worker (`~/Library/Application Support/MBoard/asr-venv`) against SHA-256 verified weights stored in `~/Library/Application Support/MBoard/models/`. **Your voice audio never leaves your Mac.**
+- **Local speech & translation models (`Nara SAR`, `MBoard Original / freococo`, `Raj-0.6B MLX`, `MyanmarTranslator-210M-Pro`, and Local Folder custom models):**
+  All audio capture, speech recognition, and Burmese ↔ English translation runs locally inside an isolated Python worker (`~/Library/Application Support/MBoard/asr-venv`) against SHA-256 verified weights stored in `~/Library/Application Support/MBoard/models/` (or your chosen local folder, which makes zero network calls). **Your voice audio and translated text never leave your Mac.**
 - **Local rule cleanup fallback:**
   Runs purely offline in Swift inside `RuleBasedTextEnhancer` without any network calls.
 - **Dictation history & settings:**
@@ -21,7 +21,7 @@ MBoard for macOS is designed around on-device dictation first. Network requests 
 - **OpenRouter Transcript Enhancement:**
   Only active when **Enhance transcripts with OpenRouter** is toggled on in **Enhancement** with a saved API key. Only the transcribed text (not raw audio), your optional custom vocabulary glossary, and your selected enhancement instructions are sent to `https://openrouter.ai/api/v1/chat/completions`.
 - **Model downloads:**
-  Clicking **Download** in **Models** or **Guided Setup** fetches pinned model revisions from HuggingFace (`huggingface.co`) and Python dependencies pinned in `Scripts/asr-requirements.lock` via `uv`.
+  Clicking **Download** in **Models** or **Guided Setup** fetches pinned model revisions from HuggingFace (`huggingface.co`) and Python dependencies pinned in `Scripts/asr-requirements.lock` via `uv`. Inspecting or downloading a custom HuggingFace repository in **+ Add Model** queries `huggingface.co` only when initiated by you.
 
 ## macOS Permissions Requested
 

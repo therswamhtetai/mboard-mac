@@ -8,10 +8,12 @@ xcuserdata/
 *.profraw
 .DS_Store
 .venv/
-models/
+/models/
 tmp/
 dist/
 *.wav
 !MBoardApp/Resources/Sounds/*.wav
 *.ipa
 *.xcarchive/
+__pycache__/
+*.py[cod]

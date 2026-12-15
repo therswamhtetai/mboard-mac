@@ -32,7 +32,7 @@ public struct HUDPresentation: Equatable, Sendable {
                     ? NSSize(width: 344, height: 184)
                     : NSSize(width: 232, height: 64)
             )
-        case .transcribing, .enhancing:
+        case .transcribing, .enhancing, .translating:
             return HUDPresentation(
                 shouldShowPanel: true,
                 showsLivePreview: false,
@@ -112,7 +112,8 @@ struct DictationPillView: View {
                     committedText: coordinator.committedPreview,
                     interimText: coordinator.interimPreview,
                     isEnhancing: false,
-                    isBurmeseOnlyEngine: coordinator.settings.speechEngine == .freococoBurmeseOnly,
+                    isBurmeseOnlyEngine: coordinator.settings.activeCustomSpeechModel?.format == .ctcONNX
+                        || (coordinator.settings.activeCustomSpeechModel == nil && coordinator.settings.speechEngine == .freococoBurmeseOnly),
                     reduceMotion: a11y.reduceMotion
                 )
             } else if case .error(let err) = coordinator.phase, let raw = err.rawTranscript, !raw.isEmpty {
@@ -169,8 +170,15 @@ struct DictationPillView: View {
                 .padding(.horizontal, 8)
             }
 
-        case .transcribing, .enhancing:
-            let label = coordinator.phase == .transcribing ? "Transcribing…" : "Enhancing…"
+        case .transcribing, .enhancing, .translating:
+            let label: String = {
+                switch coordinator.phase {
+                case .transcribing: return "Transcribing…"
+                case .enhancing: return "Enhancing…"
+                case .translating: return "Translating…"
+                default: return "Processing…"
+                }
+            }()
             monochromeCapsule(width: presentation.capsuleWidth) {
                 HStack(spacing: 0) {
                     cancelButton

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.2.0 — Offline Translation (`MyanmarTranslator-210M-Pro`) & `+ Add Model`
+
+### Added
+- **Offline Bidirectional Translation (`freococo/MyanmarTranslator-210M-Pro`):**
+  - Native Apple Silicon MLX inference engine (`_MyanmarTranslatorMLX`) inside `Worker/asr_worker.py` with `sentencepiece==0.2.3` added to `Scripts/asr-requirements.lock` (bfloat16 safetensors, strided-split + half-concat RoPE, QK-norm, KV-cached beam search, Burmese Unicode normalization, auto-direction detection, and long-paragraph chunking — zero PyTorch).
+  - Pinned HuggingFace commit `a54829110fb5e663fadd427c13270fde8636060c` with per-file SHA-256 verification via `Scripts/setup-asr-runtime.sh --only-translator`.
+  - **Auto-translate dictated text offline** pipeline integrated into `DictationCoordinator`, the floating HUD pill, **Models → Translation Models**, and the Liquid Glass menu bar popover (**Burmese → English**, **English → Burmese**, **Auto-Detect**).
+  - **Quick Translate** sheet (`QuickTranslateSheetView`) accessible from **Home**, **Models**, and the globe button on any saved dictation card.
+- **Easy `+ Add Model` Loader (`AddModelSheetView` & `CustomModelInspector`):**
+  - **HuggingFace tab:** Inspect any HuggingFace URL or `owner/repo` (plus quick presets for `freococo/MyanmarTranslator-210M-Pro`, `aungzaythant/Raj-0.6B`, and `mlx-community/Qwen3-ASR-0.6B-8bit`) for layout compatibility, size, and license, then download with live progress & cancellation.
+  - **Local Folder tab:** Load compatible local MLX (`MyanmarTranslator`, `Qwen3-ASR`) or ONNX (`Nara SAR`, `Burmese CTC`) model directories via `NSOpenPanel` without copying files.
+  - **OpenRouter tab:** Register custom OpenRouter Speech-to-Text or Enhancement model slugs.
+
+### Improved & Tested
+- Updated `Worker/asr_worker.py` with multi-slot `unload()` handling and MLX cache clearing across model switches.
+- Expanded automated test coverage to **46 `MBoardCoreTests`** (including `CustomModelInspectorTests` and offline translation/recovery tests in `DictationCoordinatorTests`) and **22 `MBoardAppTests`**.
+- Fixed `.gitignore` (`models/` → `/models/`) so `Package/Sources/MBoardCore/Models/` (`AppSettings.swift`, `CustomModel.swift`, `DictationModels.swift`) is tracked for clean source builds on macOS.
+
 ## v0.1.0 — MBoard for macOS (Initial macOS-Exclusive Release)
 
 Forked from [`eimg/mboard`](https://github.com/eimg/mboard) by Ei Maung (`@eimg`) and re-architected exclusively as a native macOS voice dictation app.

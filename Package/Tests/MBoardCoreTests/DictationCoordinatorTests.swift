@@ -770,4 +770,103 @@ final class DictationCoordinatorTests: XCTestCase {
         XCTAssertEqual(PasteOutcome.retained(reason: .focusChanged).hudLabel, "Focus changed")
         XCTAssertEqual(PasteOutcome.copied(reason: .focusChanged).hudLabel, "Copied · Focus changed")
     }
+
+    func testOfflineTranslationPipelineAndFailurePreservesTranscript() async throws {
+        actor MockTranslator: TextTranslating {
+            var shouldFail = false
+            var lastInput: String?
+            var lastDirection: TranslationDirection?
+
+            func setShouldFail(_ fail: Bool) { shouldFail = fail }
+
+            func readiness() async -> EngineReadiness {
+                EngineReadiness(ready: true, summary: "Ready (MyanmarTranslator-210M-Pro · MLX)")
+            }
+
+            func warmUp() async throws {}
+
+            func translate(_ text: String, direction: TranslationDirection) async throws -> TranslationResult {
+                lastInput = text
+                lastDirection = direction
+                if shouldFail {
+                    throw TranslationError.workerFailed("MLX device busy")
+                }
+                return TranslationResult(
+                    text: "We will start the meeting at 3:30.",
+                    directionUsed: "my2en",
+                    modelUsed: "MyanmarTranslator-210M-Pro",
+                    latencyMilliseconds: 210
+                )
+            }
+        }
+
+        let suiteName = "com.mboard.translate.\(UUID().uuidString)"
+        let store = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!, key: "settings")
+        var settings = AppSettings()
+        settings.enhancerEnabled = false
+        settings.localRuleFallbackEnabled = true
+        settings.offlineTranslationEnabled = true
+        settings.translationDirection = .burmeseToEnglish
+        store.save(settings)
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mboard-translate-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let audio = MockAudioCapture()
+        let inserter = MockTextInserter()
+        let translator = MockTranslator()
+
+        let coordinator = DictationCoordinator(
+            audioCapture: audio,
+            focusCapture: MockFocusCapture(),
+            textInserter: inserter,
+            keyStore: InMemoryKeyStore(),
+            settingsStore: store,
+            historyStore: HistoryStore(fileURL: tempDir.appendingPathComponent("history.json")),
+            soundPlayer: NoOpSoundPlayer(),
+            speechEngineBuilder: { _ in
+                MockSpeechEngine(transcriptToReturn: "အင်း meeting ကို 3:30 မှာ စမယ်")
+            },
+            textEnhancerBuilder: { _ in MockTextEnhancer() },
+            textTranslatorBuilder: { _ in translator }
+        )
+
+        // 1. Successful offline translation delivers translated text and tags history
+        let capture1 = SpeechCapture(rate: 16_000)
+        audio.nextCapture = capture1
+        coordinator.startDictation()
+        try await Task.sleep(for: .milliseconds(40))
+        capture1.appendMonoSamples((0..<16_000).map { i in sinf(Float(i) * 0.1) * 0.3 })
+        coordinator.stopDictation()
+        try await Task.sleep(for: .milliseconds(160))
+
+        XCTAssertEqual(inserter.insertedTexts.last, "We will start the meeting at 3:30.")
+        let lastDir = await translator.lastDirection
+        XCTAssertEqual(lastDir, .burmeseToEnglish)
+        XCTAssertEqual(coordinator.recentRecords.first?.enhancerModel, "local-rules + MyanmarTranslator-210M-Pro (my2en)")
+
+        // 2. Translation failure preserves cleaned Burmese transcript for Copy raw / Retry
+        await translator.setShouldFail(true)
+        let capture2 = SpeechCapture(rate: 16_000)
+        audio.nextCapture = capture2
+        coordinator.startDictation()
+        try await Task.sleep(for: .milliseconds(40))
+        capture2.appendMonoSamples((0..<16_000).map { i in sinf(Float(i) * 0.1) * 0.3 })
+        coordinator.stopDictation()
+        try await Task.sleep(for: .milliseconds(160))
+
+        guard case .error(let err) = coordinator.phase else {
+            return XCTFail("Expected .error phase when translation fails")
+        }
+        XCTAssertEqual(err.rawTranscript, "meeting ကို 3:30 မှာ စမယ်")
+        XCTAssertTrue(err.canRetryEnhancement)
+
+        // 3. Recovery retry succeeds after translator recovers
+        await translator.setShouldFail(false)
+        coordinator.retryEnhancement()
+        try await Task.sleep(for: .milliseconds(140))
+        XCTAssertEqual(coordinator.phase, .idle)
+        XCTAssertEqual(inserter.insertedTexts.last, "We will start the meeting at 3:30.")
+    }
 }

@@ -6,9 +6,10 @@
 #   1. YeeNyunn/nara-sar @ d3c838894d9be4f4e8195a7abccaf00ebeb407ef (~429 MB)
 #   2. aungzaythant/Raj-0.6B @ 92b89bafb8b48fe47857665ca834390b7303c7d8 (~970 MB)
 #   3. thura2/freococo-myanmar-asr-onnx @ e5041e673745d9fcd62872710820c22d8ccb9307 (~78 MB)
+#   4. freococo/MyanmarTranslator-210M-Pro @ a54829110fb5e663fadd427c13270fde8636060c (~424 MB)
 #
 # Usage:
-#   bash Scripts/setup-asr-runtime.sh [--only-nara | --only-raj | --only-freococo | --runtime-only | --nara-only | --skip-raj | --skip-freococo | --skip-nara | --fast-runtime-check]
+#   bash Scripts/setup-asr-runtime.sh [--only-nara | --only-raj | --only-freococo | --only-translator | --with-translator | --runtime-only | --nara-only | --skip-raj | --skip-freococo | --skip-nara | --fast-runtime-check | --custom-hf-repo <repo> --custom-hf-revision <rev> --custom-hf-dest <dir> --custom-hf-format <fmt> [--custom-hf-subdir <prefix>]]
 
 set -euo pipefail
 list_descendants() {
@@ -64,33 +65,56 @@ MODELS_DIR="$SUPPORT_DIR/models"
 NARA_DIR="$MODELS_DIR/nara-sar"
 RAJ_DIR="$MODELS_DIR/raj-0.6b-mlx"
 FREOCOCO_DIR="$MODELS_DIR/freococo"
+TRANSLATOR_DIR="$MODELS_DIR/myanmar-translator-210m-pro"
+CUSTOM_MODELS_DIR="$MODELS_DIR/custom"
 
 INSTALL_NARA=1
 INSTALL_RAJ=1
 INSTALL_FREOCOCO=1
+INSTALL_TRANSLATOR=0
 FAST_RUNTIME_CHECK=0
 
-for arg in "$@"; do
+CUSTOM_HF_REPO=""
+CUSTOM_HF_REVISION=""
+CUSTOM_HF_DEST=""
+CUSTOM_HF_FORMAT=""
+CUSTOM_HF_SUBDIR=""
+
+while [ "$#" -gt 0 ]; do
+  arg="$1"
   case "$arg" in
     --nara-only|--only-nara)
       INSTALL_NARA=1
       INSTALL_RAJ=0
       INSTALL_FREOCOCO=0
+      INSTALL_TRANSLATOR=0
       ;;
     --only-raj)
       INSTALL_NARA=0
       INSTALL_RAJ=1
       INSTALL_FREOCOCO=0
+      INSTALL_TRANSLATOR=0
       ;;
     --only-freococo)
       INSTALL_NARA=0
       INSTALL_RAJ=0
       INSTALL_FREOCOCO=1
+      INSTALL_TRANSLATOR=0
+      ;;
+    --only-translator)
+      INSTALL_NARA=0
+      INSTALL_RAJ=0
+      INSTALL_FREOCOCO=0
+      INSTALL_TRANSLATOR=1
+      ;;
+    --with-translator)
+      INSTALL_TRANSLATOR=1
       ;;
     --runtime-only)
       INSTALL_NARA=0
       INSTALL_RAJ=0
       INSTALL_FREOCOCO=0
+      INSTALL_TRANSLATOR=0
       ;;
     --fast-runtime-check)
       FAST_RUNTIME_CHECK=1
@@ -98,11 +122,41 @@ for arg in "$@"; do
     --skip-nara) INSTALL_NARA=0 ;;
     --skip-raj) INSTALL_RAJ=0 ;;
     --skip-freococo) INSTALL_FREOCOCO=0 ;;
+    --custom-hf-repo)
+      shift
+      [ "$#" -gt 0 ] || { echo "Missing value for --custom-hf-repo" >&2; exit 2; }
+      CUSTOM_HF_REPO="$1"
+      INSTALL_NARA=0
+      INSTALL_RAJ=0
+      INSTALL_FREOCOCO=0
+      INSTALL_TRANSLATOR=0
+      ;;
+    --custom-hf-revision)
+      shift
+      [ "$#" -gt 0 ] || { echo "Missing value for --custom-hf-revision" >&2; exit 2; }
+      CUSTOM_HF_REVISION="$1"
+      ;;
+    --custom-hf-dest)
+      shift
+      [ "$#" -gt 0 ] || { echo "Missing value for --custom-hf-dest" >&2; exit 2; }
+      CUSTOM_HF_DEST="$1"
+      ;;
+    --custom-hf-format)
+      shift
+      [ "$#" -gt 0 ] || { echo "Missing value for --custom-hf-format" >&2; exit 2; }
+      CUSTOM_HF_FORMAT="$1"
+      ;;
+    --custom-hf-subdir)
+      shift
+      [ "$#" -gt 0 ] || { echo "Missing value for --custom-hf-subdir" >&2; exit 2; }
+      CUSTOM_HF_SUBDIR="$1"
+      ;;
     *)
       echo "Unknown option: $arg" >&2
       exit 2
       ;;
   esac
+  shift
 done
 
 resolve_uv() {
@@ -135,7 +189,7 @@ mkdir -p "$SUPPORT_DIR" "$MODELS_DIR"
 echo "MBOARD_PROGRESS|runtime|0.05|Checking local Python ASR runtime…"
 RUNTIME_OK=0
 if [ "$FAST_RUNTIME_CHECK" -eq 1 ] && [ -x "$VENV_DIR/bin/python" ]; then
-  if "$VENV_DIR/bin/python" -c "import mlx.core, mlx_qwen3_asr, numpy, onnxruntime" >/dev/null 2>&1; then
+  if "$VENV_DIR/bin/python" -c "import mlx.core, mlx_qwen3_asr, numpy, onnxruntime, sentencepiece" >/dev/null 2>&1; then
     RUNTIME_OK=1
     echo "Local ASR runtime already verified — skipping package reinstall."
   fi
@@ -156,10 +210,11 @@ import mlx.core as mx
 import mlx_qwen3_asr
 import numpy as np
 import onnxruntime as ort
+import sentencepiece as spm
 
 print(
     f"Runtime check OK: mlx={mx.__version__}, mlx_qwen3_asr={getattr(mlx_qwen3_asr, '__version__', '0.4.4')}, "
-    f"onnxruntime={ort.__version__}, numpy={np.__version__}"
+    f"onnxruntime={ort.__version__}, sentencepiece={getattr(spm, '__version__', 'ok')}, numpy={np.__version__}"
 )
 PY
   wait $!
@@ -287,6 +342,212 @@ PY
   wait $!
 }
 
+download_custom_hf_repo() {
+  local repo="$1"
+  local revision="$2"
+  local dest_dir="$3"
+  local fmt="$4"
+  local strip_prefix="$5"
+  local allowed_root="$6"
+
+  "$VENV_DIR/bin/python" - "$repo" "$revision" "$dest_dir" "$fmt" "$strip_prefix" "$allowed_root" <<'PY' &
+import fnmatch, hashlib, re, shutil, signal, subprocess, sys, time
+from pathlib import Path
+from huggingface_hub import HfApi
+from huggingface_hub.hf_api import RepoFile
+
+repo, revision, dest_raw, fmt, strip_prefix, allowed_root_raw = sys.argv[1:7]
+
+if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
+    raise SystemExit(f"Invalid HuggingFace repository ID: {repo}")
+if not revision or ".." in revision or any(ch.isspace() for ch in revision):
+    raise SystemExit(f"Invalid revision: {revision}")
+
+allowed_root = Path(allowed_root_raw).resolve()
+allowed_root.mkdir(parents=True, exist_ok=True)
+dest_dir = Path(dest_raw).resolve()
+if dest_dir == allowed_root or allowed_root not in dest_dir.parents:
+    raise SystemExit(f"Custom model destination must stay inside {allowed_root}: {dest_dir}")
+
+strip_prefix = strip_prefix.strip("/")
+if strip_prefix:
+    strip_prefix += "/"
+
+NARA_PINNED_PY = {
+    "sar_decoder.py": "34325facd721859501b32419aadb6b77f990ce4d7ef28f5ee33c7c4bb410a1b3",
+    "sar_syllables.py": "09c3a770b1d2f3d2adc42a8c90124dafdb6346ceb093fa8965c79b6a9b267a94",
+}
+
+def emit_progress(fraction: float, message: str) -> None:
+    clamped = max(0.0, min(0.99, fraction))
+    print(f"MBOARD_PROGRESS|custom|{clamped:.3f}|{message}", flush=True)
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+def wants_file(rel: str) -> bool:
+    if rel.startswith("checkpoint-") or "/checkpoint-" in rel or rel.endswith(".pt"):
+        return False
+    base = Path(rel).name
+    if base.startswith("training_") or base == "README.md" or base == ".gitattributes":
+        return False
+    if fmt == "myanmar_translator_mlx":
+        return rel in {
+            "model.safetensors",
+            "tokenizer.model",
+            "config.json",
+            "generation_config.json",
+            "tokenizer_config.json",
+            "special_tokens_map.json",
+            "LICENSE",
+            "NOTICE",
+        }
+    if fmt == "mlx_qwen3_asr":
+        if base.endswith(".py"):
+            return False
+        return (
+            base.endswith(".safetensors")
+            or base.endswith(".json")
+            or base in {"merges.txt", "tokenizer.model"}
+            or base.startswith("LICENSE")
+            or base.startswith("NOTICE")
+            or base.startswith("UPSTREAM-LICENSE")
+        )
+    if fmt == "ctc_onnx":
+        if base.endswith(".py"):
+            return False
+        return (
+            base.endswith(".onnx")
+            or base.endswith(".json")
+            or base.startswith("LICENSE")
+            or base.startswith("NOTICE")
+        )
+    if fmt == "nara_sar":
+        return rel in {
+            "onnx/acoustic.onnx",
+            "language.lm",
+            "sar.json",
+            "tokenizer.model",
+            "config.json",
+            "sar_decoder.py",
+            "sar_syllables.py",
+            "LICENSE",
+            "NOTICE",
+            "ATTRIBUTION.md",
+            "THIRD_PARTY.md",
+            "BRANDING.md",
+        } or rel.startswith("LICENSES/")
+    raise SystemExit(f"Unsupported custom model format: {fmt}")
+
+emit_progress(0.19, f"Listing files in {repo}…")
+api = HfApi()
+tree = list(api.list_repo_tree(repo_id=repo, revision=revision, recursive=True))
+
+selected = []
+for entry in tree:
+    if not isinstance(entry, RepoFile):
+        continue
+    raw_path = entry.path
+    if strip_prefix:
+        if not raw_path.startswith(strip_prefix):
+            continue
+        out_rel = raw_path[len(strip_prefix):]
+    else:
+        out_rel = raw_path
+    if not out_rel or out_rel.startswith("/") or ".." in Path(out_rel).parts:
+        continue
+    if wants_file(out_rel):
+        lfs_sha = getattr(entry.lfs, "sha256", None) if entry.lfs is not None else None
+        pinned_sha = NARA_PINNED_PY.get(out_rel) if fmt == "nara_sar" else None
+        selected.append((raw_path, out_rel, int(entry.size or 0), pinned_sha or lfs_sha))
+
+if not selected:
+    raise SystemExit(f"No compatible {fmt} files found in {repo}@{revision[:10]}")
+
+expected_total_bytes = max(1, sum(item[2] for item in selected))
+stage_dir = dest_dir.with_name(dest_dir.name + ".staging")
+backup_dir = dest_dir.with_name(dest_dir.name + ".old")
+if not dest_dir.exists() and backup_dir.exists():
+    backup_dir.rename(dest_dir)
+shutil.rmtree(stage_dir, ignore_errors=True)
+stage_dir.mkdir(parents=True, exist_ok=True)
+
+completed_bytes = 0
+total_files = len(selected)
+try:
+    for idx, (raw_path, out_rel, size_hint, want_sha) in enumerate(selected, start=1):
+        staged_path = stage_dir / out_rel
+        staged_path.parent.mkdir(parents=True, exist_ok=True)
+        existing_path = dest_dir / out_rel
+        if want_sha and existing_path.is_file() and file_sha256(existing_path) == want_sha.lower():
+            shutil.copy2(existing_path, staged_path)
+            completed_bytes += staged_path.stat().st_size
+            frac = 0.20 + 0.75 * min(1.0, completed_bytes / expected_total_bytes)
+            emit_progress(frac, f"Verified cached {out_rel} ({idx}/{total_files})")
+            continue
+
+        url = f"https://huggingface.co/{repo}/resolve/{revision}/{raw_path}"
+        print(f"  DOWNLOADING {raw_path} @ {revision[:10]}...", flush=True)
+        proc = subprocess.Popen(
+            [
+                "curl", "-fLsS", "--retry", "3", "--retry-delay", "2",
+                "--connect-timeout", "20", "--speed-time", "30", "--speed-limit", "1024",
+                url, "-o", str(staged_path),
+            ]
+        )
+        while proc.poll() is None:
+            cur_size = staged_path.stat().st_size if staged_path.exists() else 0
+            overall = completed_bytes + cur_size
+            frac = 0.20 + 0.74 * min(1.0, overall / expected_total_bytes)
+            mb = overall / (1024 * 1024)
+            total_mb = expected_total_bytes / (1024 * 1024)
+            emit_progress(frac, f"Downloading {out_rel} ({mb:.0f} / {total_mb:.0f} MB)")
+            time.sleep(0.25)
+
+        if proc.returncode != 0:
+            raise SystemExit(f"Download failed for {raw_path} (curl exit {proc.returncode})")
+
+        if want_sha:
+            emit_progress(0.95, f"Verifying SHA-256 for {out_rel}…")
+            got = file_sha256(staged_path)
+            if got != want_sha.lower():
+                raise SystemExit(f"SHA256 mismatch for {raw_path}: got {got}, expected {want_sha}")
+        completed_bytes += staged_path.stat().st_size
+        print(f"  OK {out_rel}", flush=True)
+
+    shutil.rmtree(backup_dir, ignore_errors=True)
+    moved_live = False
+    prev_int = signal.getsignal(signal.SIGINT)
+    prev_term = signal.getsignal(signal.SIGTERM)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    try:
+        if dest_dir.exists():
+            dest_dir.rename(backup_dir)
+            moved_live = True
+        stage_dir.rename(dest_dir)
+        moved_live = False
+    except BaseException:
+        if moved_live and backup_dir.exists() and not dest_dir.exists():
+            backup_dir.rename(dest_dir)
+        raise
+    finally:
+        signal.signal(signal.SIGINT, prev_int)
+        signal.signal(signal.SIGTERM, prev_term)
+    shutil.rmtree(backup_dir, ignore_errors=True)
+    print("MBOARD_PROGRESS|custom|1.000|Downloaded and ready.", flush=True)
+    print(f"Custom HF download passed for {repo}@{revision[:10]} -> {dest_dir}", flush=True)
+except BaseException:
+    shutil.rmtree(stage_dir, ignore_errors=True)
+    raise
+PY
+  wait $!
+}
+
 if [ "$INSTALL_NARA" -eq 1 ]; then
   echo "==> [2/4] Downloading & verifying YeeNyunn/nara-sar into $NARA_DIR"
   NARA_MANIFEST='{
@@ -357,6 +618,41 @@ if [ "$INSTALL_FREOCOCO" -eq 1 ]; then
     "" \
     "82000000" \
     "$FREOCOCO_MANIFEST"
+fi
+
+if [ "$INSTALL_TRANSLATOR" -eq 1 ]; then
+  echo "==> Downloading & verifying freococo/MyanmarTranslator-210M-Pro into $TRANSLATOR_DIR"
+  TRANSLATOR_MANIFEST='{
+    "model.safetensors": "b5792cccff854efe02b92ee77817de84786ddcadb022a26bdfe9ee6c594a2349",
+    "tokenizer.model": "abb0486c9edaaf32ee5b10074db0077263407d1fe4006c74ad2c6261285b6403",
+    "config.json": "5fd6d2b6c531397f0efb7324330dcd46630916a00344a5695ad4b589ad6b153f",
+    "generation_config.json": "b4ca1f1f4f61640d71fc02d9a19e10b61d7ea725952e2e4ce11eaf2b64764508",
+    "tokenizer_config.json": "17ba47dfa9cf924a8854d29ac246fa424568ea85eeece7c3c99295caf845a67e",
+    "special_tokens_map.json": "f3bae092aa83e796e3f7b6bdde6373775dae352be1b90303428807c734eec5b6"
+  }'
+  download_pinned_repo \
+    "myanmar_translator" \
+    "freococo/MyanmarTranslator-210M-Pro" \
+    "a54829110fb5e663fadd427c13270fde8636060c" \
+    "$TRANSLATOR_DIR" \
+    "" \
+    "424100000" \
+    "$TRANSLATOR_MANIFEST"
+fi
+
+if [ -n "$CUSTOM_HF_REPO" ]; then
+  if [ -z "$CUSTOM_HF_REVISION" ] || [ -z "$CUSTOM_HF_DEST" ] || [ -z "$CUSTOM_HF_FORMAT" ]; then
+    echo "ERROR: --custom-hf-repo requires --custom-hf-revision, --custom-hf-dest, and --custom-hf-format" >&2
+    exit 2
+  fi
+  echo "==> Downloading custom HuggingFace model $CUSTOM_HF_REPO ($CUSTOM_HF_FORMAT) into $CUSTOM_HF_DEST"
+  download_custom_hf_repo \
+    "$CUSTOM_HF_REPO" \
+    "$CUSTOM_HF_REVISION" \
+    "$CUSTOM_HF_DEST" \
+    "$CUSTOM_HF_FORMAT" \
+    "$CUSTOM_HF_SUBDIR" \
+    "$CUSTOM_MODELS_DIR"
 fi
 
 echo "==> Setup complete!"

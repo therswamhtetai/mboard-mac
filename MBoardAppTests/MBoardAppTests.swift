@@ -68,7 +68,7 @@ final class MBoardAppTests: XCTestCase {
     }
 
     func testMenuBarIconIsMonochromeTemplateAcrossPhases() {
-        for phase in [DictationPhase.idle, .recording(startedAt: Date()), .transcribing, .enhancing] {
+        for phase in [DictationPhase.idle, .recording(startedAt: Date()), .transcribing, .enhancing, .translating] {
             let img = MBoardMenuBarIcon.image(for: phase)
             XCTAssertTrue(img.isTemplate, "Status bar icon must be monochrome template")
             XCTAssertEqual(img.size.width, 18, accuracy: 0.1)
@@ -110,6 +110,10 @@ final class MBoardAppTests: XCTestCase {
         let transcribing = HUDPresentation.resolve(phase: .transcribing, showIdleIndicator: true, hasPreviewText: true)
         XCTAssertFalse(transcribing.showsLivePreview, "Live preview must disappear immediately once recording stops")
         XCTAssertEqual(transcribing.panelSize, NSSize(width: 232, height: 64))
+
+        let translating = HUDPresentation.resolve(phase: .translating, showIdleIndicator: true, hasPreviewText: true)
+        XCTAssertFalse(translating.showsLivePreview)
+        XCTAssertEqual(translating.panelSize, NSSize(width: 232, height: 64))
 
         let pastedQuiet = HUDPresentation.resolve(phase: .result(.pasted(appName: "Notes")), showIdleIndicator: true, hasPreviewText: false)
         XCTAssertFalse(pastedQuiet.shouldShowPanel, "Unnecessary Pasted toast must not show")

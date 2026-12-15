@@ -9,11 +9,11 @@
 <h1 align="center">MBoard for macOS</h1>
 
 <p align="center">
-  <strong>Free, open-source, offline-first mixed Burmese (မြန်မာ) &amp; English voice dictation for macOS.</strong>
+  <strong>Free, open-source, offline-first mixed Burmese (မြန်မာ) &amp; English voice dictation and bidirectional translation for macOS.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/therswamhtetai/mboard-mac/releases/latest"><strong>Download MBoard-0.1.0-arm64.dmg</strong></a> · Requires macOS 15 (Sequoia) or later on Apple Silicon
+  <a href="https://github.com/therswamhtetai/mboard-mac/releases/latest"><strong>Download MBoard-0.2.0-arm64.dmg</strong></a> · Requires macOS 15 (Sequoia) or later on Apple Silicon
 </p>
 
 <p align="center">
@@ -54,11 +54,21 @@ The primary objective of **MBoard for macOS** is simple:
   <tr>
     <td align="center" width="50%">
       <a href="docs/images/macos/home-dark.png"><img src="docs/images/macos/home-dark.png" alt="MBoard Home window in Dark Mode"></a>
-      <br><sub><b>Dedicated macOS App Window</b> — Notion-monochrome sidebar &amp; dictation history</sub>
+      <br><sub><b>Dedicated macOS App Window</b> — Notion-monochrome sidebar, Quick Translate &amp; dictation history</sub>
     </td>
     <td align="center" width="50%">
       <a href="docs/images/macos/models-dark.png"><img src="docs/images/macos/models-dark.png" alt="MBoard Models view in Dark Mode"></a>
-      <br><sub><b>Self-Service Model Manager</b> — Local on-device models &amp; OpenRouter Cloud STT</sub>
+      <br><sub><b>Self-Service Model Manager</b> — Local speech &amp; translation models, <code>+ Add Model</code> &amp; OpenRouter Cloud</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="docs/images/macos/add-model-dark.png"><img src="docs/images/macos/add-model-dark.png" alt="MBoard Add Model sheet"></a>
+      <br><sub><b>Easy <code>+ Add Model</code> Loader</b> — Inspect &amp; load from HuggingFace, Local Folder, or OpenRouter</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="docs/images/macos/quick-translate-dark.png"><img src="docs/images/macos/quick-translate-dark.png" alt="MBoard Quick Translate offline MLX sheet"></a>
+      <br><sub><b>Offline Quick Translate</b> — Bidirectional Burmese ↔ English on Apple Silicon MLX</sub>
     </td>
   </tr>
   <tr>
@@ -74,7 +84,7 @@ The primary objective of **MBoard for macOS** is simple:
   <tr>
     <td align="center" width="50%">
       <a href="docs/images/macos/menubar-dark.png"><img src="docs/images/macos/menubar-dark.png" alt="MBoard Liquid Glass menu bar dropdown"></a>
-      <br><sub><b>Native Liquid Glass Menu Bar</b> — Clean quick controls &amp; model switcher</sub>
+      <br><sub><b>Native Liquid Glass Menu Bar</b> — Quick controls, model switcher &amp; offline Translate toggle</sub>
     </td>
     <td align="center" width="50%">
       <a href="docs/images/macos/hud-and-icon.png"><img src="docs/images/macos/hud-and-icon.png" alt="MBoard floating HUD, idle indicator, and status bar icon"></a>
@@ -88,7 +98,7 @@ The primary objective of **MBoard for macOS** is simple:
 ## Features
 
 ### 1. Four Swappable Speech Engines (Download Models In-App)
-The DMG installer stays lightweight (~2.9 MB) because models are **not** bundled inside the app. Choose and download the engine you want directly inside **Models** (or during **Guided Setup**), with pinned HuggingFace revisions and SHA-256 verification:
+The DMG installer stays lightweight (~3.2 MB) because models are **not** bundled inside the app. Choose and download the engine you want directly inside **Models** (or during **Guided Setup**), with pinned HuggingFace revisions and SHA-256 verification:
 
 | Engine | Languages | Download Size | Where Audio Runs |
 |---|---|---|---|
@@ -97,31 +107,42 @@ The DMG installer stays lightweight (~2.9 MB) because models are **not** bundled
 | **Raj-0.6B (Local MLX)** | Mixed Burmese + English | ~970 MB | On-device Apple Silicon Metal GPU (`aungzaythant/Raj-0.6B`) |
 | **OpenRouter Cloud STT** | Mixed Burmese + English | 0 MB | Cloud via your own OpenRouter API key (`elevenlabs/scribe-v2`, `google/gemini-3.5-transcribe`, etc.) |
 
-### 2. Transcript Enhancement & Custom Instructions
+### 2. Offline Bidirectional Translation (`MyanmarTranslator-210M-Pro`)
+- **Native Apple Silicon MLX:** Runs [`freococo/MyanmarTranslator-210M-Pro`](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro) (~404 MB pinned download, SHA-256 verified) directly on Apple Silicon Metal GPU using MLX + SentencePiece (`bfloat16` safetensors, zero PyTorch).
+- **Auto-translate dictated text offline:** Toggle automatic translation right in **Models → Translation Models** or from the **Translate** menu in the Liquid Glass menu bar popover with **Burmese → English**, **English → Burmese**, or **Auto-Detect** modes.
+- **Quick Translate:** Translate any text offline via **Translate** in **Home**, **Quick Translate…** in **Models**, or the globe button on any saved transcript card.
+
+### 3. Easy `+ Add Model` Loader
+Click **+ Add Model** in **Models** to load models from three sources:
+- **HuggingFace:** Paste any repository URL or `owner/repo` (or pick quick presets for `freococo/MyanmarTranslator-210M-Pro`, `aungzaythant/Raj-0.6B`, and `mlx-community/Qwen3-ASR-0.6B-8bit`), inspect compatibility, file size, and license before downloading, and track live progress with cancellation.
+- **Local Folder:** Point MBoard at an existing folder on disk containing compatible MLX (`MyanmarTranslator`, `Qwen3-ASR`) or ONNX (`Nara SAR`, `Burmese CTC`) weights to load without copying files.
+- **OpenRouter:** Add any custom OpenRouter Speech-to-Text or Enhancement model slug.
+
+### 4. Transcript Enhancement & Custom Instructions
 - **Toggleable enhancement:** Enable or disable **OpenRouter enhancement** and **Local rule cleanup fallback** independently.
 - **Custom instructions:** Choose **Cleanup**, **Paragraphs**, or **Custom** and write your own enhancement instructions right in **Enhancement**, plus an optional custom vocabulary glossary.
 - **Script & numeral preservation:** Built-in prompt guardrails and validation preserve Burmese script and both ASCII and Myanmar numerals (`၀-၉`) without unwanted translation.
 - **Keychain storage:** Your OpenRouter API key is stored in the macOS Keychain (`com.mboard.mac`).
 
-### 3. Notion-Monochrome Native macOS UX
+### 5. Notion-Monochrome Native macOS UX
 - **Dedicated desktop window:** Clean SwiftUI sidebar workspace (**Home**, **Models**, **Enhancement**, **Shortcuts & Audio**, **Permissions**) styled in a Light/Dark Notion black-and-white palette.
-- **Liquid Glass menu bar popover:** Translucent native menu bar dropdown with quick dictation trigger, mode toggle, model picker, **Open MBoard**, **Settings**, and **Quit**.
+- **Liquid Glass menu bar popover:** Translucent native menu bar dropdown with quick dictation trigger, mode toggle, model picker, offline Translate switcher, **Open MBoard**, **Settings**, and **Quit**.
 - **Subtle idle bar & floating HUD:** Optional iPhone-style bottom home indicator bar that expands into a crisp monochrome 9-bar waveform pill while recording, with live preview that clears immediately when you stop.
 - **Creamy audio cues:** Custom 48 kHz mono PCM droplet cues on start and stop (automatically suppresses the start cue when capturing over Bluetooth HFP/SCO headsets).
 
-### 4. Global Shortcuts, `Esc` Cancel & Focus-Safe Auto-Paste
+### 6. Global Shortcuts, `Esc` Cancel & Focus-Safe Auto-Paste
 - **Flexible triggers:** Default `⌥ Space` shortcut with **Toggle** or **Push-to-Talk** modes, customizable global key chords (Carbon `RegisterEventHotKey`), and optional solo modifier keys (Right `⌥`, Right `⌘`, `Fn / Globe`).
 - **Instant `Esc` cancel:** Pressing `Esc` while recording cancels the active dictation session from any app without affecting `Esc` behavior when idle.
 - **Focus-safe delivery:** Targets the originating app PID with clipboard preservation, verifies Accessibility insertion, blocks pasting into secure password fields, and offers terminal multiline Copy-only safety.
 
-### 5. 4-Step Guided Onboarding
+### 7. 4-Step Guided Onboarding
 - **Check Mac** → **Allow Access** (Microphone & Accessibility with exact System Settings deep-links and troubleshooting help) → **Choose Starter Model** (starting from the 78 MB `freococo` download or 429 MB `Nara SAR`) → **Live Scratchpad Test** to try dictation before leaving setup.
 
 ---
 
 ## Installation & First-Run
 
-1. Download **`MBoard-0.1.0-arm64.dmg`** from the [**Latest Release**](https://github.com/therswamhtetai/mboard-mac/releases/latest).
+1. Download **`MBoard-0.2.0-arm64.dmg`** from the [**Latest Release**](https://github.com/therswamhtetai/mboard-mac/releases/latest).
 2. Open the DMG and drag **MBoard** into **Applications**.
 3. **First launch (ad-hoc signed open-source build):** Because community releases are not notarized with a paid Apple Developer ID yet, macOS Gatekeeper may show a warning on first open. Right-click `/Applications/MBoard.app` and choose **Open** (or run `xattr -cr /Applications/MBoard.app` in Terminal).
 4. **Prerequisite for local on-device models:** Local models use [`uv`](https://docs.astral.sh/uv/) to create an isolated, hash-verified Python 3.12 runtime under `~/Library/Application Support/MBoard/asr-venv`:
@@ -177,5 +198,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for project layout, testing guidelines, a
   - **Nara SAR:** [`YeeNyunn/nara-sar`](https://huggingface.co/YeeNyunn/nara-sar)
   - **Raj-0.6B (MLX):** [`aungzaythant/Raj-0.6B`](https://huggingface.co/aungzaythant/Raj-0.6B)
   - **MBoard Original (`freococo`):** [`freococo/myanmar_asr`](https://huggingface.co/freococo/myanmar_asr) & ONNX export [`thura2/freococo-myanmar-asr-onnx`](https://huggingface.co/thura2/freococo-myanmar-asr-onnx)
+- **Translation Model:**
+  - **MyanmarTranslator-210M-Pro (MLX):** [`freococo/MyanmarTranslator-210M-Pro`](https://huggingface.co/freococo/MyanmarTranslator-210M-Pro) (Apache 2.0)
 - **Additional Docs:** [CHANGELOG.md](CHANGELOG.md) · [PRIVACY.md](PRIVACY.md) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 - **License:** Distributed under the [MIT License](LICENSE).

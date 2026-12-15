@@ -107,8 +107,9 @@ public final class DictationCoordinator: ObservableObject {
     @Published public var settings: AppSettings {
         didSet {
             settingsStore.save(settings)
-            if oldValue.speechEngine != settings.speechEngine,
-               settings.speechEngine == .openRouterSTT {
+            if oldValue.speechEngine != settings.speechEngine
+                || oldValue.activeCustomSpeechModelID != settings.activeCustomSpeechModelID
+                || oldValue.offlineTranslationEnabled != settings.offlineTranslationEnabled {
                 evictLocalWorkerIfSwitchedToCloud()
             }
         }
@@ -123,6 +124,7 @@ public final class DictationCoordinator: ObservableObject {
     private let soundPlayer: any SoundPlaying
     private let speechEngineBuilder: @Sendable (AppSettings) -> any SpeechEngine
     private let textEnhancerBuilder: @Sendable (AppSettings) -> any TextEnhancer
+    private let textTranslatorBuilder: @Sendable (AppSettings) -> any TextTranslating
 
     private var activeSessionID: UUID?
     private var pendingStartSessionID: UUID?
@@ -152,7 +154,8 @@ public final class DictationCoordinator: ObservableObject {
         historyStore: HistoryStore,
         soundPlayer: any SoundPlaying = NoOpSoundPlayer(),
         speechEngineBuilder: (@Sendable (AppSettings) -> any SpeechEngine)? = nil,
-        textEnhancerBuilder: (@Sendable (AppSettings) -> any TextEnhancer)? = nil
+        textEnhancerBuilder: (@Sendable (AppSettings) -> any TextEnhancer)? = nil,
+        textTranslatorBuilder: (@Sendable (AppSettings) -> any TextTranslating)? = nil
     ) {
         self.audioCapture = audioCapture
         self.focusCapture = focusCapture
@@ -177,6 +180,9 @@ public final class DictationCoordinator: ObservableObject {
                 fidelityMode: currentSettings.enhancementPreset.fidelityMode,
                 keyResultProvider: { resolvedKeyStore.loadOpenRouterKeyResult() }
             )
+        }
+        self.textTranslatorBuilder = textTranslatorBuilder ?? { currentSettings in
+            TranslationEngineFactory.makeTranslator(settings: currentSettings)
         }
 
         Task {
@@ -208,7 +214,7 @@ public final class DictationCoordinator: ObservableObject {
             } else {
                 startDictation()
             }
-        case .transcribing, .enhancing:
+        case .transcribing, .enhancing, .translating:
             break
         }
     }
@@ -254,9 +260,13 @@ public final class DictationCoordinator: ObservableObject {
         var snapshotSettings = settings
         if let engineOverride = effectiveOverrides?.speechEngineOverride {
             snapshotSettings.speechEngine = engineOverride
+            snapshotSettings.activeCustomSpeechModelID = nil
         }
         if effectiveOverrides?.disableRemoteEnhancement == true {
             snapshotSettings.enhancerEnabled = false
+        }
+        if effectiveOverrides?.disableOfflineTranslation == true {
+            snapshotSettings.offlineTranslationEnabled = false
         }
         activeSessionID = sessionID
         pendingStartSessionID = sessionID
@@ -518,16 +528,34 @@ public final class DictationCoordinator: ObservableObject {
 
         processingTask?.cancel()
         dismissTask?.cancel()
-        phase = .enhancing
 
-        processingTask = Task { [weak self] in
-            await self?.enhanceAndDeliver(
-                sessionID: sessionID,
-                raw: raw,
-                settings: currentSettings,
-                overrides: currentOverrides,
-                initialFocus: initialFocus
-            )
+        if currentSettings.enhancerEnabled {
+            phase = .enhancing
+            processingTask = Task { [weak self] in
+                await self?.enhanceAndDeliver(
+                    sessionID: sessionID,
+                    raw: raw,
+                    settings: currentSettings,
+                    overrides: currentOverrides,
+                    initialFocus: initialFocus
+                )
+            }
+        } else {
+            let postProcessed = currentSettings.localRuleFallbackEnabled
+                ? RuleBasedTextEnhancer.clean(raw.text)
+                : raw.text
+            let modelUsed = currentSettings.localRuleFallbackEnabled ? "local-rules" : nil
+            processingTask = Task { [weak self] in
+                await self?.maybeTranslateAndDeliver(
+                    sessionID: sessionID,
+                    raw: raw,
+                    text: postProcessed,
+                    enhancerModel: modelUsed,
+                    settings: currentSettings,
+                    overrides: currentOverrides,
+                    initialFocus: initialFocus
+                )
+            }
         }
     }
 
@@ -723,10 +751,10 @@ public final class DictationCoordinator: ObservableObject {
                 ? RuleBasedTextEnhancer.clean(raw.text)
                 : raw.text
             let modelUsed = settings.localRuleFallbackEnabled ? "local-rules" : nil
-            await deliverFinalText(
+            await maybeTranslateAndDeliver(
                 sessionID: sessionID,
                 raw: raw,
-                finalText: finalText,
+                text: finalText,
                 enhancerModel: modelUsed,
                 settings: settings,
                 overrides: overrides,
@@ -750,10 +778,10 @@ public final class DictationCoordinator: ObservableObject {
                 customInstructions: settings.effectiveEnhancementInstructions
             )
             guard activeSessionID == sessionID else { return }
-            await deliverFinalText(
+            await maybeTranslateAndDeliver(
                 sessionID: sessionID,
                 raw: raw,
-                finalText: enhanced.text,
+                text: enhanced.text,
                 enhancerModel: enhanced.modelUsed,
                 settings: settings,
                 overrides: overrides,
@@ -766,10 +794,10 @@ public final class DictationCoordinator: ObservableObject {
                 let notice = "OpenRouter key missing — used local cleanup"
                 statusNotice = notice
                 lastDiagnosticNotice = notice
-                await deliverFinalText(
+                await maybeTranslateAndDeliver(
                     sessionID: sessionID,
                     raw: raw,
-                    finalText: fallbackText,
+                    text: fallbackText,
                     enhancerModel: "local-rules-fallback",
                     settings: settings,
                     overrides: overrides,
@@ -787,6 +815,65 @@ public final class DictationCoordinator: ObservableObject {
             )
             evictLocalWorkerIfSwitchedToCloud()
         }
+    }
+
+    private func maybeTranslateAndDeliver(
+        sessionID: UUID,
+        raw: RawTranscript,
+        text: String,
+        enhancerModel: String?,
+        settings: AppSettings,
+        overrides: DictationSessionOverrides?,
+        initialFocus: FocusSnapshot?
+    ) async {
+        guard settings.offlineTranslationEnabled,
+              !(overrides?.disableOfflineTranslation ?? false)
+        else {
+            await deliverFinalText(
+                sessionID: sessionID,
+                raw: raw,
+                finalText: text,
+                enhancerModel: enhancerModel,
+                settings: settings,
+                overrides: overrides,
+                initialFocus: initialFocus
+            )
+            return
+        }
+
+        phase = .translating
+        let translator = textTranslatorBuilder(settings)
+        do {
+            let translated = try await translator.translate(text, direction: settings.translationDirection)
+            guard activeSessionID == sessionID else { return }
+            let combinedTag = [enhancerModel, "\(translated.modelUsed) (\(translated.directionUsed))"]
+                .compactMap { $0 }
+                .joined(separator: " + ")
+            await deliverFinalText(
+                sessionID: sessionID,
+                raw: raw,
+                finalText: translated.text,
+                enhancerModel: combinedTag,
+                settings: settings,
+                overrides: overrides,
+                initialFocus: initialFocus
+            )
+        } catch {
+            guard activeSessionID == sessionID else { return }
+            phase = .error(
+                DictationErrorState(
+                    message: error.localizedDescription,
+                    rawTranscript: text,
+                    canRetryEnhancement: true
+                )
+            )
+            evictLocalWorkerIfSwitchedToCloud()
+        }
+    }
+
+    public func translateText(_ text: String, direction: TranslationDirection? = nil) async throws -> TranslationResult {
+        let translator = textTranslatorBuilder(settings)
+        return try await translator.translate(text, direction: direction ?? settings.translationDirection)
     }
 
     private func deliverFinalText(
@@ -901,7 +988,7 @@ public final class DictationCoordinator: ObservableObject {
     }
 
     private func evictLocalWorkerIfSwitchedToCloud() {
-        if !settings.speechEngine.isLocal && !phase.isSessionActive {
+        if !settings.usesLocalSpeech && !settings.offlineTranslationEnabled && !phase.isSessionActive {
             Task { await LocalASRWorkerClient.shared.shutdown() }
         }
     }

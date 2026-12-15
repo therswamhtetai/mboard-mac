@@ -85,7 +85,7 @@ enum MBoardMenuBarIcon {
             case .recording:
                 let dot = NSBezierPath(ovalIn: NSRect(x: 14.5, y: 0.5, width: 3.0, height: 3.0))
                 dot.fill()
-            case .transcribing, .enhancing:
+            case .transcribing, .enhancing, .translating:
                 let ring = NSBezierPath(ovalIn: NSRect(x: 14.75, y: 0.75, width: 2.5, height: 2.5))
                 ring.lineWidth = 1.0
                 NSColor.black.setStroke()

@@ -36,13 +36,27 @@ final class HistoryAndWorkerCodecTests: XCTestCase {
         let data = try WorkerCodec.encodeRequest(["id": "req-1", "cmd": "ping"])
         XCTAssertEqual(data.last, 0x0A)
 
-        let respJSON = #"{"id":"req-1","ok":true,"engine":"nara","text":"Hello မင်္ဂလာပါ","infer_ms":340.5,"rss_mb":512.0}"#
+        let respJSON = #"{"id":"req-1","ok":true,"engine":"nara","text":"Hello မင်္ဂလာပါ","direction":"my2en","infer_ms":340.5,"rss_mb":512.0}"#
         let decoded = try WorkerCodec.decodeResponse(from: respJSON)
         XCTAssertEqual(decoded.id, "req-1")
         XCTAssertTrue(decoded.ok)
         XCTAssertEqual(decoded.engine, "nara")
         XCTAssertEqual(decoded.text, "Hello မင်္ဂလာပါ")
+        XCTAssertEqual(decoded.direction, "my2en")
         XCTAssertEqual(decoded.infer_ms, 340.5)
+
+        let translateReq = try WorkerCodec.encodeRequest([
+            "id": "tr-1",
+            "cmd": "translate",
+            "engine": "myanmar_translator",
+            "text": "မင်္ဂလာပါ",
+            "direction": "my2en",
+            "num_beams": 2,
+        ])
+        XCTAssertEqual(translateReq.last, 0x0A)
+        let reqObj = try JSONSerialization.jsonObject(with: translateReq) as? [String: Any]
+        XCTAssertEqual(reqObj?["cmd"] as? String, "translate")
+        XCTAssertEqual(reqObj?["direction"] as? String, "my2en")
     }
 
     func testHotKeyBindingFormatsDisplayTokensAndDetectsConflicts() {

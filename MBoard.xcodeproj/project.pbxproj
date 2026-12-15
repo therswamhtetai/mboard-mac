@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		056B34E745EE8E9843918592 /* OnboardingScratchpadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAE56D2635487EA68F75FBF8 /* OnboardingScratchpadView.swift */; };
+		05FC833BA3082AE8B07ADCCC /* AddModelSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F857DEABA9787707262E86 /* AddModelSheetView.swift */; };
 		06E55F34E7031850495267C1 /* AutoPaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2703C1821007AA50EF53695B /* AutoPaster.swift */; };
 		15D34F7DCF6EE1795C859186 /* MBoardAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EEB11622A2D6C74B71E66BB /* MBoardAppTests.swift */; };
 		2DDE7E613080C657D4717BF3 /* LivePreviewCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5191370F8C9562BFD05BAE5C /* LivePreviewCardView.swift */; };
@@ -28,6 +29,7 @@
 		A3C8DFF70A2EC721D1B6B4A9 /* FloatingHUDController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 192B4F48423897A1A21AC9DD /* FloatingHUDController.swift */; };
 		A4A9375571AFB0D946E7089D /* ShortcutsAudioSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9220806CDB86F659FE06EEC2 /* ShortcutsAudioSectionView.swift */; };
 		A74984CE3B14F26B13762D74 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = C63575D42593FA7B4EDEC4DF /* AppIcon.icon */; };
+		AC1E703CD187FA83689E8D6F /* QuickTranslateSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC34824FA91E4B4224254061 /* QuickTranslateSheetView.swift */; };
 		BC8AD101FA8BB46BA67F8638 /* cue_start.wav in Resources */ = {isa = PBXBuildFile; fileRef = DC76D2260577BD191F52F55E /* cue_start.wav */; };
 		BDB41B05C9DC6D2678DF2437 /* cue_stop.wav in Resources */ = {isa = PBXBuildFile; fileRef = D1F3488BA6BA6FA3B777E405 /* cue_stop.wav */; };
 		C4B3D02FB9A7329C0BAA70C0 /* MBoardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88660A24CDDDDFE394ECB8C7 /* MBoardApp.swift */; };
@@ -80,8 +82,10 @@
 		ABFD04D9B8F819D9AE8D01F2 /* GlassSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassSurfaceView.swift; sourceTree = "<group>"; };
 		AE97F7118121F365FFECADF0 /* asr_worker.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = asr_worker.py; sourceTree = "<group>"; };
 		AF3BB34386BFDB2B6FBC51F7 /* SoundFeedbackPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundFeedbackPlayer.swift; sourceTree = "<group>"; };
+		B2F857DEABA9787707262E86 /* AddModelSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddModelSheetView.swift; sourceTree = "<group>"; };
 		B2FB0C42013D40BEBE44B2BC /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
 		B3092DE0F028DCEF922FF623 /* MBoard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MBoard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BC34824FA91E4B4224254061 /* QuickTranslateSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTranslateSheetView.swift; sourceTree = "<group>"; };
 		BD07EAF412AB790417F624EC /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		BDD52386E232550A50CA41CA /* DictationPillView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationPillView.swift; sourceTree = "<group>"; };
 		C146E554C9E8B959F82083E6 /* FloatingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanel.swift; sourceTree = "<group>"; };
@@ -250,6 +254,7 @@
 		F543B080C8682A83715A9AED /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				B2F857DEABA9787707262E86 /* AddModelSheetView.swift */,
 				95D4F45234BD340618AD47E4 /* EnhancementSectionView.swift */,
 				F1863E3E1AAB89B227971444 /* HomeSectionView.swift */,
 				6685D8D40BAE17A7F50EE8F2 /* MainWindowView.swift */,
@@ -258,6 +263,7 @@
 				EAE56D2635487EA68F75FBF8 /* OnboardingScratchpadView.swift */,
 				BD07EAF412AB790417F624EC /* OnboardingView.swift */,
 				E4D5D74350517BFF238918F7 /* PermissionsPasteSectionView.swift */,
+				BC34824FA91E4B4224254061 /* QuickTranslateSheetView.swift */,
 				9220806CDB86F659FE06EEC2 /* ShortcutsAudioSectionView.swift */,
 			);
 			path = Views;
@@ -376,6 +382,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				05FC833BA3082AE8B07ADCCC /* AddModelSheetView.swift in Sources */,
 				06E55F34E7031850495267C1 /* AutoPaster.swift in Sources */,
 				81D5AEDD5C438D63DF97E979 /* DictationPillView.swift in Sources */,
 				E63BDE8930E8A33DB39ABAAE /* EnhancementSectionView.swift in Sources */,
@@ -396,6 +403,7 @@
 				68BD7B52DE40507A2FE6CF1B /* OnboardingView.swift in Sources */,
 				621F87E0F71C605B9F44B0A2 /* PermissionsPasteSectionView.swift in Sources */,
 				ED004E2CB727524F180B7806 /* PermissionsService.swift in Sources */,
+				AC1E703CD187FA83689E8D6F /* QuickTranslateSheetView.swift in Sources */,
 				5466C932220DF19A77ECFE00 /* RuntimeSetupRunner.swift in Sources */,
 				A4A9375571AFB0D946E7089D /* ShortcutsAudioSectionView.swift in Sources */,
 				CEECD0DE76B826E69A0D489F /* SoundFeedbackPlayer.swift in Sources */,
@@ -495,7 +503,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -514,7 +522,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -598,7 +606,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -611,7 +619,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
